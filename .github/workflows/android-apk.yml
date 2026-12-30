@@ -1,18 +1,19 @@
 name: Nexora Launcher - Android APK
 
-# Builds TWO REAL, SEPARATE Android APKs on GitHub Actions (Universal APK disabled):
-#   1. Nexora-Launcher-arm64-v8a.apk   (arm64-v8a)
-#   2. Nexora-Launcher-armeabi-v7a.apk (armeabi-v7a)
-#
-# If this repository does not yet contain the Android/Gradle files locally,
-# this workflow automatically clones the real upstream Star1xr/ZalithLauncher2Plus
-# (GPL-3.0) inside the runner, applies Nexora identity (com.nexora.launcher v1.0.0),
-# builds both real APKs, validates ABI exclusivity, and uploads them as Artifacts.
+# Project:  Nexora Launcher (com.nexora.launcher) v1.0.0
+# Upstream: https://github.com/Star1xr/ZalithLauncher2Plus (GPL-3.0)
+# Outputs:  release/arm64/Nexora-Launcher-arm64-v8a.apk   -> Artifact: Nexora-Launcher-ARM64
+#           release/armv7/Nexora-Launcher-armeabi-v7a.apk -> Artifact: Nexora-Launcher-ARMv7
+# Runner:   GitHub-hosted ubuntu-latest (never self-hosted)
+# Note:     "Queued / Waiting for a runner" indicates GitHub queue/quota, NOT a Gradle error.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       build_type:
-        description: "Pilih varian APK (debug siap langsung tanpa secret signing)"
+        description: "Build variant (debug or release)"
         type: choice
         options:
           - debug
@@ -27,8 +28,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build ARM64 and ARMv7 APKs
+  build-apks:
+    name: Build & Verify ARM64 + ARMv7 APKs
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -38,29 +39,40 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Prepare Android Source (Local or Real Upstream ZalithLauncher2Plus)
+      - name: Prepare Android Source (Local or Upstream ZalithLauncher2Plus)
         id: source
         run: |
           set -euo pipefail
           if [ -f "gradlew" ] && [ -f "settings.gradle.kts" ] && [ -f "ZalithLauncher/build.gradle.kts" ]; then
-            echo "Using local Android/Gradle source in repository root."
-            echo "android_dir=." >> "$GITHUB_OUTPUT"
-            echo "source_mode=local" >> "$GITHUB_OUTPUT"
+            ANDROID_DIR="."
+            SOURCE_MODE="local"
+            echo "Detected local Android/Gradle project in repository root."
           else
-            echo "Local Gradle tree not found — cloning real upstream Star1xr/ZalithLauncher2Plus (GPL-3.0)..."
+            echo "::notice::Local Gradle tree not found (root is Vite/React web). Cloning real upstream Star1xr/ZalithLauncher2Plus (GPL-3.0)..."
             rm -rf android-src
             git clone --depth 1 --recurse-submodules https://github.com/Star1xr/ZalithLauncher2Plus.git android-src
-            echo "android_dir=android-src" >> "$GITHUB_OUTPUT"
-            echo "source_mode=upstream_clone" >> "$GITHUB_OUTPUT"
+            ANDROID_DIR="android-src"
+            SOURCE_MODE="upstream_clone"
+          fi
 
-            # Apply Nexora Launcher identity while preserving upstream namespace, engine & GPL-3.0 LICENSE
-            python3 - <<'PYEOF'
-          from pathlib import Path
+          if [ ! -f "$ANDROID_DIR/gradlew" ]; then
+            echo "::error::Gradle wrapper ($ANDROID_DIR/gradlew) not found."
+            exit 1
+          fi
+          chmod +x "$ANDROID_DIR/gradlew"
+
+          # Patch Nexora identity safely:
+          # - applicationId = "com.nexora.launcher" for BOTH debug & release (no .v2 / .debug suffix)
+          # - Preserve internal namespace = com.movtery.zalithlauncher and GPL-3.0 LICENSE
+          python3 - "$ANDROID_DIR" <<'PYEOF'
           import re
+          import sys
+          from pathlib import Path
 
-          gradle_file = Path("android-src/ZalithLauncher/build.gradle.kts")
+          root = Path(sys.argv[1])
+          gradle_file = root / "ZalithLauncher" / "build.gradle.kts"
           text = gradle_file.read_text(encoding="utf-8")
-          # Change applicationId ONLY (keep internal namespace = com.movtery.zalithlauncher intact)
+
           text = re.sub(
               r'applicationId\s*=\s*zalithPackageName',
               'applicationId = "com.nexora.launcher"',
@@ -68,11 +80,12 @@ jobs:
               count=1,
           )
           text = re.sub(r'\n\s*applicationIdSuffix\s*=\s*"\.v2"', '', text)
+          text = re.sub(r'\n\s*applicationIdSuffix\s*=\s*"\.debug"', '', text)
           gradle_file.write_text(text, encoding="utf-8")
 
-          props_file = Path("android-src/ZalithLauncher/gradle.properties")
+          props_file = root / "ZalithLauncher" / "gradle.properties"
           props = props_file.read_text(encoding="utf-8")
-          replacements = {
+          updates = {
               "launcher_name": "NexoraLauncher",
               "launcher_app_name": "Nexora Launcher",
               "launcher_short_name": "Nexora",
@@ -80,35 +93,51 @@ jobs:
               "launcher_version_code": "100000",
               "launcher_version_name": "1.0.0",
           }
-          for k, v in replacements.items():
+          for k, v in updates.items():
               if re.search(rf"^{k}=.*$", props, flags=re.MULTILINE):
                   props = re.sub(rf"^{k}=.*$", f"{k}={v}", props, flags=re.MULTILINE)
               else:
                   props += f"\n{k}={v}"
           props_file.write_text(props, encoding="utf-8")
-          print("Applied Nexora identity (com.nexora.launcher v1.0.0) safely.")
+          print("Applied Nexora identity (com.nexora.launcher v1.0.0, no debug suffix).")
           PYEOF
 
-            # Preserve Nexora helper Kotlin sources alongside GPL-3.0 license for audit traceability
-            mkdir -p android-src/nexora_phase_imports
-            cp public/downloads/Nexora*.kt android-src/nexora_phase_imports/ 2>/dev/null || true
-          fi
+          GRADLE_VER=$(grep -oE 'gradle-[0-9.]+-bin\.zip' "$ANDROID_DIR/gradle/wrapper/gradle-wrapper.properties" | head -n 1 || echo "unknown")
+          echo "android_dir=$ANDROID_DIR" >> "$GITHUB_OUTPUT"
+          echo "source_mode=$SOURCE_MODE" >> "$GITHUB_OUTPUT"
+          echo "gradle_version=$GRADLE_VER" >> "$GITHUB_OUTPUT"
 
-      - name: Setup JDK 17
+      - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Record JDK version
+        id: jdk
+        run: |
+          JDK_LINE=$(java -version 2>&1 | head -n 1)
+          echo "version=$JDK_LINE" >> "$GITHUB_OUTPUT"
+          echo "JDK: $JDK_LINE"
 
       - name: Setup Android SDK & NDK 25.2.9519653
         uses: android-actions/setup-android@v3
         with:
           packages: "ndk;25.2.9519653"
 
-      - name: Setup Gradle
+      - name: Setup Gradle & Cache
         uses: gradle/actions/setup-gradle@v4
         with:
           add-job-summary: "on-failure"
+
+      - name: Validate Gradle & dependencies
+        env:
+          ANDROID_DIR: ${{ steps.source.outputs.android_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p build-logs
+          cd "$ANDROID_DIR"
+          ./gradlew --version 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/gradle-version.log"
 
       - name: Decode Release Keystore (Release Only)
         if: inputs.build_type == 'release'
@@ -117,25 +146,29 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::Secret NEXORA_KEYSTORE_BASE64 belum diisi. Gunakan build_type=debug jika belum punya keystore release."
+            echo "::error::Missing NEXORA_KEYSTORE_BASE64 GitHub Secret. Never commit release keystores."
             exit 1
           fi
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nexora-release.jks"
           chmod 600 "$RUNNER_TEMP/nexora-release.jks"
 
-      - name: Build ARM64 APK (arm64-v8a)
+      - name: Build & Verify ARM64 APK (arm64-v8a)
+        id: arm64
+        continue-on-error: true
         env:
           ANDROID_DIR: ${{ steps.source.outputs.android_dir }}
-          BUILD_TYPE: ${{ inputs.build_type }}
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
           KEYSTORE_PATH: ${{ runner.temp }}/nexora-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.NEXORA_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.NEXORA_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.NEXORA_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p release/arm64 build-logs
+          mkdir -p "$GITHUB_WORKSPACE/release/arm64" "$GITHUB_WORKSPACE/build-logs"
+          echo "verified=false" >> "$GITHUB_OUTPUT"
+          echo "status=FAILED" >> "$GITHUB_OUTPUT"
+
           cd "$ANDROID_DIR"
-          chmod +x gradlew
           if [ "$BUILD_TYPE" = "release" ]; then
             ./gradlew :ZalithLauncher:assembleRelease \
               -Darch=arm64 \
@@ -145,39 +178,61 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
               --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/arm64-release.log"
-            DIR="ZalithLauncher/build/outputs/apk/release"
+            OUT_DIR="ZalithLauncher/build/outputs/apk/release"
           else
             ./gradlew :ZalithLauncher:assembleDebug \
               -Darch=arm64 \
               -Plauncher_app_name="Nexora Launcher ARM64" \
               --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/arm64-debug.log"
-            DIR="ZalithLauncher/build/outputs/apk/debug"
+            OUT_DIR="ZalithLauncher/build/outputs/apk/debug"
           fi
-          APK=$(find "$DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort | grep -F "arm64" | head -n 1 || true)
-          if [ -z "$APK" ]; then
-            APK=$(find "$DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort | head -n 1 || true)
-          fi
-          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "::error::ARM64 APK tidak ditemukan di $DIR"
-            ls -laR "$DIR" || true
+
+          # Identify APK strictly by inspecting native library contents via unzip
+          MATCHED_APK=""
+          for candidate in $(find "$OUT_DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort); do
+            C64=$(unzip -Z1 "$candidate" | grep -cE '^lib/arm64-v8a/.*\.so$' || true)
+            C32=$(unzip -Z1 "$candidate" | grep -cE '^lib/armeabi-v7a/.*\.so$' || true)
+            echo "Inspected $candidate -> arm64-v8a:$C64 armeabi-v7a:$C32"
+            if [ "$C64" -gt 0 ] && [ "$C32" -eq 0 ]; then
+              MATCHED_APK="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$MATCHED_APK" ]; then
+            echo "::error::No pure arm64-v8a APK found in $OUT_DIR"
+            ls -laR "$OUT_DIR" || true
             exit 1
           fi
-          cp "$APK" "$GITHUB_WORKSPACE/release/arm64/Nexora-Launcher-arm64-v8a.apk"
-          sha256sum "$GITHUB_WORKSPACE/release/arm64/Nexora-Launcher-arm64-v8a.apk" > "$GITHUB_WORKSPACE/release/arm64/Nexora-Launcher-arm64-v8a.apk.sha256"
 
-      - name: Build ARMv7 APK (armeabi-v7a)
+          DEST="$GITHUB_WORKSPACE/release/arm64/Nexora-Launcher-arm64-v8a.apk"
+          cp "$MATCHED_APK" "$DEST"
+          chmod +x "$GITHUB_WORKSPACE/public/downloads/verify_abi_apks.sh"
+          "$GITHUB_WORKSPACE/public/downloads/verify_abi_apks.sh" single "$DEST" arm64-v8a armeabi-v7a com.nexora.launcher
+          sha256sum "$DEST" > "${DEST}.sha256"
+
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+          echo "status=VERIFIED" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s "$DEST")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(awk '{print $1}' "${DEST}.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Build & Verify ARMv7 APK (armeabi-v7a)
+        id: armv7
+        continue-on-error: true
         env:
           ANDROID_DIR: ${{ steps.source.outputs.android_dir }}
-          BUILD_TYPE: ${{ inputs.build_type }}
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
           KEYSTORE_PATH: ${{ runner.temp }}/nexora-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.NEXORA_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.NEXORA_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.NEXORA_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p release/armv7 build-logs
+          mkdir -p "$GITHUB_WORKSPACE/release/armv7" "$GITHUB_WORKSPACE/build-logs"
+          echo "verified=false" >> "$GITHUB_OUTPUT"
+          echo "status=FAILED" >> "$GITHUB_OUTPUT"
+
           cd "$ANDROID_DIR"
-          chmod +x gradlew
           if [ "$BUILD_TYPE" = "release" ]; then
             ./gradlew :ZalithLauncher:assembleRelease \
               -Darch=arm \
@@ -187,45 +242,59 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
               --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/armv7-release.log"
-            DIR="ZalithLauncher/build/outputs/apk/release"
+            OUT_DIR="ZalithLauncher/build/outputs/apk/release"
           else
             ./gradlew :ZalithLauncher:assembleDebug \
               -Darch=arm \
               -Plauncher_app_name="Nexora Launcher ARMv7" \
               --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/armv7-debug.log"
-            DIR="ZalithLauncher/build/outputs/apk/debug"
+            OUT_DIR="ZalithLauncher/build/outputs/apk/debug"
           fi
-          APK=$(find "$DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort | grep -F "armeabi-v7a" | head -n 1 || true)
-          if [ -z "$APK" ]; then
-            APK=$(find "$DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort | head -n 1 || true)
-          fi
-          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "::error::ARMv7 APK tidak ditemukan di $DIR"
-            ls -laR "$DIR" || true
+
+          # Identify APK strictly by inspecting native library contents via unzip
+          MATCHED_APK=""
+          for candidate in $(find "$OUT_DIR" -type f -name "*.apk" ! -name "*unsigned*" | sort); do
+            C64=$(unzip -Z1 "$candidate" | grep -cE '^lib/arm64-v8a/.*\.so$' || true)
+            C32=$(unzip -Z1 "$candidate" | grep -cE '^lib/armeabi-v7a/.*\.so$' || true)
+            echo "Inspected $candidate -> arm64-v8a:$C64 armeabi-v7a:$C32"
+            if [ "$C32" -gt 0 ] && [ "$C64" -eq 0 ]; then
+              MATCHED_APK="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$MATCHED_APK" ]; then
+            echo "::error::No pure armeabi-v7a APK found in $OUT_DIR"
+            ls -laR "$OUT_DIR" || true
             exit 1
           fi
-          cp "$APK" "$GITHUB_WORKSPACE/release/armv7/Nexora-Launcher-armeabi-v7a.apk"
-          sha256sum "$GITHUB_WORKSPACE/release/armv7/Nexora-Launcher-armeabi-v7a.apk" > "$GITHUB_WORKSPACE/release/armv7/Nexora-Launcher-armeabi-v7a.apk.sha256"
 
-      - name: Validate Both ABI APKs
-        env:
-          BUILD_TYPE: ${{ inputs.build_type }}
+          DEST="$GITHUB_WORKSPACE/release/armv7/Nexora-Launcher-armeabi-v7a.apk"
+          cp "$MATCHED_APK" "$DEST"
+          chmod +x "$GITHUB_WORKSPACE/public/downloads/verify_abi_apks.sh"
+          "$GITHUB_WORKSPACE/public/downloads/verify_abi_apks.sh" single "$DEST" armeabi-v7a arm64-v8a com.nexora.launcher
+          sha256sum "$DEST" > "${DEST}.sha256"
+
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+          echo "status=VERIFIED" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s "$DEST")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(awk '{print $1}' "${DEST}.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Compare Distinct ARM64 vs ARMv7 APKs
+        if: steps.arm64.outputs.verified == 'true' && steps.armv7.outputs.verified == 'true'
         run: |
           set -euo pipefail
-          EXPECTED_PKG="com.nexora.launcher"
-          if [ "$BUILD_TYPE" = "debug" ]; then
-            EXPECTED_PKG="com.nexora.launcher.debug"
-          fi
           chmod +x public/downloads/verify_abi_apks.sh
-          ./public/downloads/verify_abi_apks.sh single release/arm64/Nexora-Launcher-arm64-v8a.apk arm64-v8a armeabi-v7a "$EXPECTED_PKG"
-          ./public/downloads/verify_abi_apks.sh single release/armv7/Nexora-Launcher-armeabi-v7a.apk armeabi-v7a arm64-v8a "$EXPECTED_PKG"
-          ./public/downloads/verify_abi_apks.sh compare release/arm64/Nexora-Launcher-arm64-v8a.apk release/armv7/Nexora-Launcher-armeabi-v7a.apk
+          ./public/downloads/verify_abi_apks.sh compare \
+            release/arm64/Nexora-Launcher-arm64-v8a.apk \
+            release/armv7/Nexora-Launcher-armeabi-v7a.apk
 
       - name: Remove Temporary Release Keystore
         if: always() && inputs.build_type == 'release'
         run: rm -f "$RUNNER_TEMP/nexora-release.jks"
 
-      - name: Upload ARM64 APK
+      - name: Upload ARM64 APK Artifact (Verified Only)
+        if: steps.arm64.outputs.verified == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Nexora-Launcher-ARM64
@@ -233,7 +302,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload ARMv7 APK
+      - name: Upload ARMv7 APK Artifact (Verified Only)
+        if: steps.armv7.outputs.verified == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Nexora-Launcher-ARMv7
@@ -250,17 +320,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Build Summary
-        if: success()
+      - name: Write Complete Build Summary
+        if: always()
         env:
-          BUILD_TYPE: ${{ inputs.build_type }}
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
           SOURCE_MODE: ${{ steps.source.outputs.source_mode }}
+          GRADLE_VER: ${{ steps.source.outputs.gradle_version }}
+          JDK_VER: ${{ steps.jdk.outputs.version }}
+          ARM64_STATUS: ${{ steps.arm64.outputs.status || 'NOT_RUN' }}
+          ARM64_SIZE: ${{ steps.arm64.outputs.size || '—' }}
+          ARM64_SHA: ${{ steps.arm64.outputs.sha256 || '—' }}
+          ARMV7_STATUS: ${{ steps.armv7.outputs.status || 'NOT_RUN' }}
+          ARMV7_SIZE: ${{ steps.armv7.outputs.size || '—' }}
+          ARMV7_SHA: ${{ steps.armv7.outputs.sha256 || '—' }}
         run: |
           {
-            echo "## Nexora Launcher Build Success"
-            echo "- Source mode: \`${SOURCE_MODE}\`"
-            echo "- Variant: \`${BUILD_TYPE}\`"
-            echo "- ARM64 APK: \`Nexora-Launcher-arm64-v8a.apk\`"
-            echo "- ARMv7 APK: \`Nexora-Launcher-armeabi-v7a.apk\`"
-            echo "- Package: \`com.nexora.launcher\` (debug: \`.debug\`)"
+            echo "## Nexora Launcher — Android APK Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Source Mode | \`${SOURCE_MODE}\` |"
+            echo "| Variant | \`${BUILD_TYPE}\` |"
+            echo "| Package ID | \`com.nexora.launcher\` |"
+            echo "| Gradle Wrapper | \`${GRADLE_VER}\` |"
+            echo "| JDK | \`${JDK_VER}\` |"
+            echo "| Android SDK / NDK | \`ndk;25.2.9519653\` |"
+            echo "| ARM64 (\`arm64-v8a\`) | **${ARM64_STATUS}** · ${ARM64_SIZE} bytes · \`${ARM64_SHA}\` |"
+            echo "| ARMv7 (\`armeabi-v7a\`) | **${ARMV7_STATUS}** · ${ARMV7_SIZE} bytes · \`${ARMV7_SHA}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce Both ABI Builds Verified
+        if: steps.arm64.outputs.verified != 'true' || steps.armv7.outputs.verified != 'true'
+        env:
+          ARM64_STATUS: ${{ steps.arm64.outputs.status || 'FAILED' }}
+          ARMV7_STATUS: ${{ steps.armv7.outputs.status || 'FAILED' }}
+        run: |
+          echo "::error::Build did not produce both verified ABI APKs (ARM64=${ARM64_STATUS}, ARMv7=${ARMV7_STATUS}). Check Nexora-Launcher-Build-Logs artifact."
+          exit 1

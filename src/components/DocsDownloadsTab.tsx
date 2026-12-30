@@ -10,6 +10,18 @@ interface DownloadEntry {
 
 const DELIVERABLES: DownloadEntry[] = [
   {
+    file: 'REPOSITORY_STRUCTURE_AUDIT.md',
+    title: 'REPOSITORY_STRUCTURE_AUDIT.md',
+    description: 'Honest 10-point audit confirming this repo is currently Vite/React web (no Android/Gradle tree yet) with missing module inventory & migration roadmap.',
+    kind: 'doc',
+  },
+  {
+    file: 'migrate_zalith_upstream.sh',
+    title: 'migrate_zalith_upstream.sh',
+    description: 'Helper script to clone Star1xr/ZalithLauncher2Plus locally, verify GPL-3.0 & 6 modules, and stage Nexora Kotlin helpers.',
+    kind: 'config',
+  },
+  {
     file: 'nexora-phase14.patch',
     title: 'nexora-phase14.patch',
     description: 'Phase 14 Final Release patch: automated GitHub Actions release workflow, README, Changelog, Install Guide & GPL-3.0 notice.',
@@ -438,7 +450,7 @@ const DELIVERABLES: DownloadEntry[] = [
 ];
 
 export function DocsDownloadsTab() {
-  const [selected, setSelected] = useState<string>('nexora-phase14.patch');
+  const [selected, setSelected] = useState<string>('REPOSITORY_STRUCTURE_AUDIT.md');
   const [content, setContent] = useState<string>('Loading preview...');
   const [error, setError] = useState<string | null>(null);
 

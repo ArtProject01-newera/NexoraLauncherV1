@@ -24,6 +24,7 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  Store,
   Sun,
   Terminal,
   X,
@@ -32,6 +33,7 @@ import rawAudit from './data/nexoraAudit.json';
 import { AccountSystemTab } from './components/AccountSystemTab';
 import { BrandingTab } from './components/BrandingTab';
 import { CompatibilityTestingTab } from './components/CompatibilityTestingTab';
+import { ContentCenterTab } from './components/ContentCenterTab';
 import { ControlSystemTab } from './components/ControlSystemTab';
 import { DependenciesTab } from './components/DependenciesTab';
 import { DiffManifestTab } from './components/DiffManifestTab';
@@ -59,6 +61,7 @@ import type { AuditData } from './types/audit';
 const auditData = rawAudit as unknown as AuditData;
 
 const NAV_ITEMS = [
+  { id: 'content', label: 'Content Center', Icon: Store },
   { id: 'release', label: 'Release v1.0.0', Icon: Rocket },
   { id: 'compat', label: 'Compatibility Testing', Icon: ClipboardCheck },
   { id: 'settings', label: 'Settings', Icon: Settings },
@@ -83,7 +86,7 @@ const NAV_ITEMS = [
 type TabId = (typeof NAV_ITEMS)[number]['id'];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('release');
+  const [activeTab, setActiveTab] = useState<TabId>('versions');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [nexoraSettings, setNexoraSettings] = useState<NexoraSettingsState>(loadNexoraSettings);
 
@@ -249,6 +252,7 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 py-8">
+          {activeTab === 'content' && <ContentCenterTab />}
           {activeTab === 'release' && <FinalReleaseTab />}
           {activeTab === 'compat' && <CompatibilityTestingTab />}
           {activeTab === 'settings' && (

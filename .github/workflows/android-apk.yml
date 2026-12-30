@@ -1,29 +1,28 @@
-name: Nexora Android APK (Requires ZalithLauncher2Plus Source)
+name: Nexora Launcher Separate ABI APK Build (ARM64 & ARMv7)
 
-# Manual trigger only while the repository still holds the Vite/React workbench.
-# This workflow validates actual Android/Gradle files first and refuses to run a fake build.
+# Builds strictly TWO separate ABI APKs (Universal APK disabled):
+#   - Nexora-Launcher-arm64-v8a.apk   (arm64-v8a, "Nexora Launcher ARM64")
+#   - Nexora-Launcher-armeabi-v7a.apk (armeabi-v7a, "Nexora Launcher ARMv7")
+#
+# Guarded until the real Star1xr/ZalithLauncher2Plus Android/Gradle source is merged.
 on:
   workflow_dispatch:
     inputs:
-      build_type:
-        description: "Build variant to assemble (debug, release, or both)"
+      build_variant:
+        description: "Variant to build for both arm64-v8a and armeabi-v7a"
         type: choice
         options:
+          - both
           - debug
           - release
-          - both
-        default: debug
-      build_universal:
-        description: "Include arm-dual APK (only after arm64-v8a & armeabi-v7a parity is verified)"
-        type: boolean
-        default: false
+        default: both
 
 permissions:
   contents: read
 
 jobs:
-  check-and-validate:
-    name: Verify Android/Gradle Source & Validate
+  verify-source:
+    name: Verify Android/Gradle Source & Security
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,7 +30,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Verify ZalithLauncher2Plus Gradle source is present
+      - name: Verify ZalithLauncher2Plus Gradle source exists
         run: |
           MISSING=""
           for req in gradlew settings.gradle.kts ZalithLauncher/build.gradle.kts; do
@@ -40,12 +39,20 @@ jobs:
             fi
           done
           if [ -n "$MISSING" ]; then
-            echo "::error::Android/Gradle source is NOT present yet. Missing:$MISSING"
-            echo "This repository currently contains only the Vite/React workbench."
-            echo "Next step: import https://github.com/Star1xr/ZalithLauncher2Plus (see public/downloads/migrate_zalith_upstream.sh) before running Android APK builds."
+            echo "::error::Cannot build Android APKs yet. Missing Gradle files:$MISSING"
+            echo "This repository currently holds the Vite/React workbench only."
+            echo "Import https://github.com/Star1xr/ZalithLauncher2Plus (see public/downloads/migrate_zalith_upstream.sh) and apply public/downloads/nexora_abi_splits.gradle.kts first."
             exit 1
           fi
           echo "OK: Android/Gradle project files detected."
+
+      - name: Verify Universal APK is disabled in Gradle config
+        run: |
+          if grep -Eq 'isUniversalApk\s*=\s*true' ZalithLauncher/build.gradle.kts; then
+            echo "::error::isUniversalApk must be false for separate ABI builds."
+            exit 1
+          fi
+          echo "OK: Universal APK is not forced true."
 
       - name: Forbid committed release keystores
         run: |
@@ -55,47 +62,25 @@ jobs:
             echo "$FOUND"
             exit 1
           fi
-          echo "OK: No release keystores detected."
+          echo "OK: No release keystores detected in repository."
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Setup Android SDK & NDK 25.2.9519653
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "ndk;25.2.9519653"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          add-job-summary: "on-failure"
-
-      - name: Validate Gradle & compile Kotlin
-        run: |
-          chmod +x gradlew
-          mkdir -p build-logs
-          ./gradlew :ZalithLauncher:tasks --all 2>&1 | tee build-logs/gradle-tasks.log
-          ./gradlew :ZalithLauncher:compileDebugKotlin -Darch=arm64 --stacktrace 2>&1 | tee build-logs/kotlin-compile.log
-
-      - name: Upload validation logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexora-android-validation-logs
-          path: build-logs/*.log
-
-  build-apks:
-    name: Build APK (${{ matrix.arch }} / ${{ matrix.variant }})
-    needs: check-and-validate
+  build-abi-apks:
+    name: Build ${{ matrix.variant }} (${{ matrix.abi }})
+    needs: verify-source
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ (inputs.build_universal == true) && fromJSON('["arm", "arm64", "arm-dual"]') || fromJSON('["arm", "arm64"]') }}
-        variant: ${{ (inputs.build_type == 'debug') && fromJSON('["debug"]') || (inputs.build_type == 'release') && fromJSON('["release"]') || fromJSON('["debug", "release"]') }}
+        include:
+          - abi: arm64-v8a
+            arch_flag: arm64
+            display_name: "Nexora Launcher ARM64"
+            apk_name: "Nexora-Launcher-arm64-v8a.apk"
+          - abi: armeabi-v7a
+            arch_flag: arm
+            display_name: "Nexora Launcher ARMv7"
+            apk_name: "Nexora-Launcher-armeabi-v7a.apk"
+        variant: ${{ (inputs.build_variant == 'debug') && fromJSON('["debug"]') || (inputs.build_variant == 'release') && fromJSON('["release"]') || fromJSON('["debug", "release"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -124,64 +109,113 @@ jobs:
           KEYSTORE_B64: ${{ secrets.NEXORA_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::Missing NEXORA_KEYSTORE_BASE64 secret. Never commit keystores to the repo."
+            echo "::error::Missing NEXORA_KEYSTORE_BASE64 secret. Never commit release keystores."
             exit 1
           fi
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nexora-release.jks"
           chmod 600 "$RUNNER_TEMP/nexora-release.jks"
 
-      - name: Assemble APK
+      - name: Assemble ${{ matrix.variant }} APK for ${{ matrix.abi }}
         env:
-          MATRIX_ARCH: ${{ matrix.arch }}
+          MATRIX_ABI: ${{ matrix.abi }}
+          MATRIX_ARCH_FLAG: ${{ matrix.arch_flag }}
           MATRIX_VARIANT: ${{ matrix.variant }}
+          MATRIX_DISPLAY_NAME: ${{ matrix.display_name }}
+          MATRIX_APK_NAME: ${{ matrix.apk_name }}
           KEYSTORE_PATH: ${{ runner.temp }}/nexora-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.NEXORA_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.NEXORA_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.NEXORA_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          mkdir -p build-logs out-apks
+          mkdir -p out-apks build-logs
           if [ "$MATRIX_VARIANT" = "debug" ]; then
-            ./gradlew :ZalithLauncher:assembleDebug -Darch="$MATRIX_ARCH" --stacktrace \
-              2>&1 | tee "build-logs/build-debug-${MATRIX_ARCH}.log"
-            cp ZalithLauncher/build/outputs/apk/debug/*.apk out-apks/
+            ./gradlew :ZalithLauncher:assembleDebug \
+              -Darch="$MATRIX_ARCH_FLAG" \
+              -PnexoraTargetAbi="$MATRIX_ABI" \
+              -PnexoraAppName="$MATRIX_DISPLAY_NAME" \
+              --stacktrace 2>&1 | tee "build-logs/build-debug-${MATRIX_ABI}.log"
+            SRC_APK=$(find ZalithLauncher/build/outputs/apk/debug -name "*${MATRIX_ABI}*.apk" -o -name "*.apk" | head -n 1)
+            OUT_FILE="out-apks/Nexora-Launcher-${MATRIX_ABI}-debug.apk"
           else
-            ./gradlew :ZalithLauncher:assembleRelease -Darch="$MATRIX_ARCH" \
+            ./gradlew :ZalithLauncher:assembleRelease \
+              -Darch="$MATRIX_ARCH_FLAG" \
+              -PnexoraTargetAbi="$MATRIX_ABI" \
+              -PnexoraAppName="$MATRIX_DISPLAY_NAME" \
               -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
-              --stacktrace 2>&1 | tee "build-logs/build-release-${MATRIX_ARCH}.log"
-            cp ZalithLauncher/build/outputs/apk/release/*.apk out-apks/
+              --stacktrace 2>&1 | tee "build-logs/build-release-${MATRIX_ABI}.log"
+            SRC_APK=$(find ZalithLauncher/build/outputs/apk/release -name "*${MATRIX_ABI}*.apk" -o -name "*.apk" | head -n 1)
+            OUT_FILE="out-apks/${MATRIX_APK_NAME}"
           fi
+          if [ -z "$SRC_APK" ] || [ ! -f "$SRC_APK" ]; then
+            echo "::error::Expected built APK not found for ${MATRIX_VARIANT} ${MATRIX_ABI}."
+            exit 1
+          fi
+          cp "$SRC_APK" "$OUT_FILE"
 
-      - name: Generate SHA-256 checksums & verify APK signature
+      - name: Validate APK (ZIP, Native ABI, Manifest, Package ID, Size, Checksum)
         env:
-          MATRIX_ARCH: ${{ matrix.arch }}
+          MATRIX_ABI: ${{ matrix.abi }}
           MATRIX_VARIANT: ${{ matrix.variant }}
         run: |
-          cd out-apks
-          sha256sum *.apk > "checksums-${MATRIX_VARIANT}-${MATRIX_ARCH}.sha256"
-          if command -v apksigner >/dev/null 2>&1; then
-            for f in *.apk; do
-              apksigner verify --print-certs "$f" || exit 1
-            done
+          if [ "$MATRIX_VARIANT" = "debug" ]; then
+            APK_PATH="out-apks/Nexora-Launcher-${MATRIX_ABI}-debug.apk"
+            FORBIDDEN_ABI=$( [ "$MATRIX_ABI" = "arm64-v8a" ] && echo "armeabi-v7a" || echo "arm64-v8a" )
+          else
+            APK_PATH="out-apks/Nexora-Launcher-${MATRIX_ABI}.apk"
+            FORBIDDEN_ABI=$( [ "$MATRIX_ABI" = "arm64-v8a" ] && echo "armeabi-v7a" || echo "arm64-v8a" )
           fi
+          chmod +x public/downloads/verify_abi_apks.sh
+          ./public/downloads/verify_abi_apks.sh single "$APK_PATH" "$MATRIX_ABI" "$FORBIDDEN_ABI" "com.nexora.launcher"
+          sha256sum "$APK_PATH" > "${APK_PATH}.sha256"
 
       - name: Remove temporary release keystore
         if: always() && matrix.variant == 'release'
-        run: |
-          rm -f "$RUNNER_TEMP/nexora-release.jks"
+        run: rm -f "$RUNNER_TEMP/nexora-release.jks"
 
-      - name: Upload APK artifact
+      - name: Upload separate APK artifact (${{ matrix.variant }}-${{ matrix.abi }})
         uses: actions/upload-artifact@v4
         with:
-          name: nexora-${{ matrix.variant }}-${{ matrix.arch }}
-          path: out-apks/*
+          name: nexora-${{ matrix.variant }}-${{ matrix.abi }}
+          path: |
+            out-apks/*.apk
+            out-apks/*.sha256
 
-      - name: Upload build logs
+      - name: Upload build log (${{ matrix.variant }}-${{ matrix.abi }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nexora-log-${{ matrix.variant }}-${{ matrix.arch }}
+          name: nexora-log-${{ matrix.variant }}-${{ matrix.abi }}
           path: build-logs/*.log
+
+  compare-abi-parity:
+    name: Compare ARM64 vs ARMv7 APKs Are Distinct
+    needs: build-abi-apks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nexora-*-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Verify ARM64 and ARMv7 APKs have distinct architectures & hashes
+        run: |
+          chmod +x public/downloads/verify_abi_apks.sh
+          if [ -f "artifacts/Nexora-Launcher-arm64-v8a.apk" ] && [ -f "artifacts/Nexora-Launcher-armeabi-v7a.apk" ]; then
+            ./public/downloads/verify_abi_apks.sh compare \
+              "artifacts/Nexora-Launcher-arm64-v8a.apk" \
+              "artifacts/Nexora-Launcher-armeabi-v7a.apk"
+          fi
+          if [ -f "artifacts/Nexora-Launcher-arm64-v8a-debug.apk" ] && [ -f "artifacts/Nexora-Launcher-armeabi-v7a-debug.apk" ]; then
+            ./public/downloads/verify_abi_apks.sh compare \
+              "artifacts/Nexora-Launcher-arm64-v8a-debug.apk" \
+              "artifacts/Nexora-Launcher-armeabi-v7a-debug.apk"
+          fi

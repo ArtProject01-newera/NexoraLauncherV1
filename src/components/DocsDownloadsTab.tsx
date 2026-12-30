@@ -10,6 +10,66 @@ interface DownloadEntry {
 
 const DELIVERABLES: DownloadEntry[] = [
   {
+    file: 'NEXORA_ABI_SPLIT_BUILD.md',
+    title: 'NEXORA_ABI_SPLIT_BUILD.md',
+    description: 'Separate ARM64 & ARMv7 APK build guide (Universal disabled), honest build status, and 6-point verification steps.',
+    kind: 'doc',
+  },
+  {
+    file: 'nexora_abi_splits.gradle.kts',
+    title: 'ZalithLauncher/nexora_abi_splits.gradle.kts',
+    description: 'Android Gradle ABI Splits config for separate Nexora-Launcher-arm64-v8a.apk and Nexora-Launcher-armeabi-v7a.apk.',
+    kind: 'config',
+  },
+  {
+    file: 'verify_abi_apks.sh',
+    title: 'verify_abi_apks.sh',
+    description: 'Bash validator checking ZIP contents, native lib ABI exclusivity, AndroidManifest, package ID, size, and distinct hashes.',
+    kind: 'config',
+  },
+  {
+    file: 'NEXORA_PHASE5_VERSION_MANAGER.md',
+    title: 'NEXORA_PHASE5_VERSION_MANAGER.md',
+    description: 'Phase 5 live Mojang Manifest v2 report (936 official versions, SHA-1 verified metadata, Java 25 & mod loader CORS audit).',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraOfficialVersionManager.kt',
+    title: 'game/version/download/NexoraOfficialVersionManager.kt',
+    description: 'Android Kotlin Mojang Manifest v2 client with offline cache, SHA-1 verification, resumable Range downloader & mod loader URLs.',
+    kind: 'config',
+  },
+  {
+    file: 'NEXORA_CONTENT_CENTER.md',
+    title: 'NEXORA_CONTENT_CENTER.md',
+    description: 'Content Center report: live Modrinth v2 integration, CurseForge backend proxy architecture, compatibility engine & download verification.',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraContentApiClient.kt',
+    title: 'game/content/NexoraContentApiClient.kt',
+    description: 'Android Kotlin REST client for Modrinth v2 & CurseForge proxy with Nexora User-Agent, TTL cache, retry & 429 handling.',
+    kind: 'config',
+  },
+  {
+    file: 'NexoraCompatibilityEngine.kt',
+    title: 'game/content/NexoraCompatibilityEngine.kt',
+    description: 'Android Kotlin validator for MC version, loader, Java runtime, renderer matrix, ARMv7/ARM64 ABI, dependencies & trusted URLs.',
+    kind: 'config',
+  },
+  {
+    file: 'NexoraContentDownloadManager.kt',
+    title: 'game/content/NexoraContentDownloadManager.kt',
+    description: 'Android Kotlin resumable Range downloader with atomic .part rename & SHA-1/SHA-512 verification.',
+    kind: 'config',
+  },
+  {
+    file: 'curseforge-proxy.example.ts',
+    title: 'curseforge-proxy.example.ts',
+    description: 'Secure Express backend proxy template keeping CURSEFORGE_API_KEY strictly server-side (never in client JS or APKs).',
+    kind: 'config',
+  },
+  {
     file: 'REPOSITORY_STRUCTURE_AUDIT.md',
     title: 'REPOSITORY_STRUCTURE_AUDIT.md',
     description: 'Honest 10-point audit confirming this repo is currently Vite/React web (no Android/Gradle tree yet) with missing module inventory & migration roadmap.',

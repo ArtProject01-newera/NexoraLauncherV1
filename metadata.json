@@ -1,0 +1,6 @@
+{
+  "name": "Nexora Launcher — Phase 1 Foundation",
+  "description": "Repository audit, Gradle/Android fork patch, dependency analysis, and ARMv7/ARM64 ELF compatibility workbench for Nexora Launcher (GPL-3.0 fork of Star1xr/ZalithLauncher2Plus).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,160 @@
+diff --git a/ZalithLauncher/build.gradle.kts b/ZalithLauncher/build.gradle.kts
+index 57e50a0..fbbd40b 100644
+--- a/ZalithLauncher/build.gradle.kts
++++ b/ZalithLauncher/build.gradle.kts
+@@ -14,6 +14,8 @@ plugins {
+ }
+ 
+ val zalithPackageName = "com.movtery.zalithlauncher"
++val nexoraApplicationId = "com.nexora.launcher"
++val nexoraDebugSuffix = (project.findProperty("nexora_debug_suffix") as? String) ?: ""
+ val launcherAPPName = project.findProperty("launcher_app_name") as? String ?: error("The \"launcher_app_name\" property is not set in gradle.properties.")
+ val launcherName = project.findProperty("launcher_name") as? String ?: error("The \"launcher_name\" property is not set in gradle.properties.")
+ val launcherShortName = project.findProperty("launcher_short_name") as? String ?: error("The \"launcher_short_name\" property is not set in gradle.properties.")
+@@ -27,7 +29,7 @@ val defaultStorePassword = project.findProperty("default_store_password") as? St
+ val defaultKeyPassword = project.findProperty("default_key_password") as? String ?: error("The \"default_key_password\" property is not set in gradle.properties.")
+ val defaultCurseForgeApiKey = project.findProperty("curseforge_api_key") as? String
+ 
+-val projectArch: String = System.getProperty("arch", "all")
++val projectArch: String = System.getProperty("arch", "arm-dual")
+ 
+ fun getKeyFromLocal(envKey: String, fileName: String? = null, default: String? = null): String {
+     val key = System.getenv(envKey)
+@@ -60,8 +62,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = zalithPackageName
+-        applicationIdSuffix = ".v2"
++        applicationId = nexoraApplicationId
+         minSdk = 26
+         targetSdk = 34
+         versionCode = launcherVersionCode
+@@ -81,14 +82,23 @@ android {
+         }
+         debug {
+             isMinifyEnabled = false
+-            applicationIdSuffix = ".debug"
++            if (nexoraDebugSuffix.isNotEmpty()) {
++                applicationIdSuffix = nexoraDebugSuffix
++            }
+             versionNameSuffix = "-debug"
+             signingConfig = signingConfigs.getByName("debugBuild")
+         }
+     }
+ 
++    if (projectArch == "arm-dual") {
++        defaultConfig {
++            ndk {
++                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
++            }
++        }
++    }
+     splits {
+-        val arch = projectArch.takeIf { it != "all" } ?: return@splits
++        val arch = projectArch.takeIf { it != "all" && it != "arm-dual" } ?: return@splits
+         abi {
+             isEnable = true
+             reset()
+@@ -148,7 +158,12 @@ androidComponents {
+                             val runtimeDir = File("$assetsDir/runtimes/$jreVersion")
+                             logger.lifecycle("[$tag] runtimeDir: ${runtimeDir.absolutePath}")
+                             runtimeDir.listFiles()?.forEach {
+-                                if (projectArch != "all" && it.name != "version" && !it.name.contains("universal") && it.name != "bin-$projectArch.tar.xz") {
++                                val keepBin = when (projectArch) {
++                                    "all" -> true
++                                    "arm-dual" -> it.name == "bin-arm.tar.xz" || it.name == "bin-arm64.tar.xz"
++                                    else -> it.name == "bin-$projectArch.tar.xz"
++                                }
++                                if (!keepBin && it.name != "version" && !it.name.contains("universal")) {
+                                     logger.lifecycle("[$tag] delete: $it : ${it.delete()}")
+                                 }
+                             }
+@@ -158,7 +173,11 @@ androidComponents {
+ 
+                 (output.getFilter(ABI)?.identifier ?: "all").let { abi ->
+                     val baseName = "$launcherName-${if (variant.buildType == "release") launcherVersionName else "Debug-$launcherVersionName"}"
+-                    output.outputFileName = if (abi == "all") "$baseName.apk" else "$baseName-$abi.apk"
++                    output.outputFileName = when {
++                        abi != "all" -> "$baseName-$abi.apk"
++                        projectArch == "arm-dual" -> "$baseName-arm-dual.apk"
++                        else -> "$baseName.apk"
++                    }
+                 }
+             }
+         }
+diff --git a/ZalithLauncher/gradle.properties b/ZalithLauncher/gradle.properties
+index e482ceb..b03dca2 100644
+--- a/ZalithLauncher/gradle.properties
++++ b/ZalithLauncher/gradle.properties
+@@ -1,8 +1,8 @@
+ # launcher name & url
+-launcher_name=ZalithLauncher 2 Plus
+-launcher_app_name=Zalith Launcher 2 Plus
+-launcher_short_name=ZL2+
+-url_home=https://github.com/Star1xr/ZL2Fix
++launcher_name=NexoraLauncher
++launcher_app_name=Nexora Launcher
++launcher_short_name=Nexora
++url_home=https://github.com/Star1xr/ZalithLauncher2Plus
+ 
+ # your OAuth client id
+ #oauth_client_id=xxx
+@@ -15,5 +15,5 @@ default_store_password=vh#nn%N(#eNjwfA78-77s6&f-cdd(@-7eana-e%!nhj%))!@c
+ default_key_password=sfv72ghSSNQaadf99-Q69!2
+ 
+ # launcher version
+-launcher_version_code=200034
+-launcher_version_name=2.4.11
+\ No newline at end of file
++launcher_version_code=100000
++launcher_version_name=1.0.0
+\ No newline at end of file
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
+index 6dbf7f0..6f847e4 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
+@@ -99,7 +99,7 @@ fun AboutDialog(
+                     style = MaterialTheme.typography.titleMedium
+                 )
+                 Text(
+-                    text = stringResource(R.string.about_launcher_author_star1xr_text, BuildKeys.LAUNCHER_NAME),
++                    text = stringResource(R.string.about_launcher_author_star1xr_text, "Zalith Launcher 2+"),
+                     style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.alpha(0.7f)
+                 )
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
+index a4ba2b5..5f41ede 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
+@@ -124,7 +124,7 @@ fun AboutInfoScreen(
+                         ButtonIconItem(
+                             icon = painterResource(R.drawable.img_avatar_movtery),
+                             title = stringResource(R.string.about_launcher_author_movtery_title),
+-                            text = stringResource(R.string.about_launcher_author_movtery_text, BuildKeys.LAUNCHER_NAME),
++                            text = stringResource(R.string.about_launcher_author_movtery_text, "Zalith Launcher 2"),
+                             button = {
+                                 Button(
+                                     onClick = { openLink(URL_SUPPORT) }
+@@ -137,7 +137,7 @@ fun AboutInfoScreen(
+                         ButtonIconItem(
+                             icon = painterResource(R.drawable.img_star1xr),
+                             title = stringResource(R.string.about_launcher_author_star1xr_title),
+-                            text = stringResource(R.string.about_launcher_author_star1xr_text, BuildKeys.LAUNCHER_NAME),
++                            text = stringResource(R.string.about_launcher_author_star1xr_text, "Zalith Launcher 2+"),
+                             button = {
+                                 Button(
+                                     onClick = { openLink(URL_STAR1XR) }
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index b81a4e1..c9cf80f 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -24,7 +24,7 @@ dependencyResolutionManagement {
+     }
+ }
+ 
+-rootProject.name = "ZalithLauncher"
++rootProject.name = "NexoraLauncher"
+ include(":ZalithLauncher")
+ include(":LWJGL")
+ include(":LayerController")

@@ -1,0 +1,1000 @@
+diff --git a/ZalithLauncher/build.gradle.kts b/ZalithLauncher/build.gradle.kts
+index 57e50a0..fbbd40b 100644
+--- a/ZalithLauncher/build.gradle.kts
++++ b/ZalithLauncher/build.gradle.kts
+@@ -14,6 +14,8 @@ plugins {
+ }
+ 
+ val zalithPackageName = "com.movtery.zalithlauncher"
++val nexoraApplicationId = "com.nexora.launcher"
++val nexoraDebugSuffix = (project.findProperty("nexora_debug_suffix") as? String) ?: ""
+ val launcherAPPName = project.findProperty("launcher_app_name") as? String ?: error("The \"launcher_app_name\" property is not set in gradle.properties.")
+ val launcherName = project.findProperty("launcher_name") as? String ?: error("The \"launcher_name\" property is not set in gradle.properties.")
+ val launcherShortName = project.findProperty("launcher_short_name") as? String ?: error("The \"launcher_short_name\" property is not set in gradle.properties.")
+@@ -27,7 +29,7 @@ val defaultStorePassword = project.findProperty("default_store_password") as? St
+ val defaultKeyPassword = project.findProperty("default_key_password") as? String ?: error("The \"default_key_password\" property is not set in gradle.properties.")
+ val defaultCurseForgeApiKey = project.findProperty("curseforge_api_key") as? String
+ 
+-val projectArch: String = System.getProperty("arch", "all")
++val projectArch: String = System.getProperty("arch", "arm-dual")
+ 
+ fun getKeyFromLocal(envKey: String, fileName: String? = null, default: String? = null): String {
+     val key = System.getenv(envKey)
+@@ -60,8 +62,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = zalithPackageName
+-        applicationIdSuffix = ".v2"
++        applicationId = nexoraApplicationId
+         minSdk = 26
+         targetSdk = 34
+         versionCode = launcherVersionCode
+@@ -81,14 +82,23 @@ android {
+         }
+         debug {
+             isMinifyEnabled = false
+-            applicationIdSuffix = ".debug"
++            if (nexoraDebugSuffix.isNotEmpty()) {
++                applicationIdSuffix = nexoraDebugSuffix
++            }
+             versionNameSuffix = "-debug"
+             signingConfig = signingConfigs.getByName("debugBuild")
+         }
+     }
+ 
++    if (projectArch == "arm-dual") {
++        defaultConfig {
++            ndk {
++                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
++            }
++        }
++    }
+     splits {
+-        val arch = projectArch.takeIf { it != "all" } ?: return@splits
++        val arch = projectArch.takeIf { it != "all" && it != "arm-dual" } ?: return@splits
+         abi {
+             isEnable = true
+             reset()
+@@ -148,7 +158,12 @@ androidComponents {
+                             val runtimeDir = File("$assetsDir/runtimes/$jreVersion")
+                             logger.lifecycle("[$tag] runtimeDir: ${runtimeDir.absolutePath}")
+                             runtimeDir.listFiles()?.forEach {
+-                                if (projectArch != "all" && it.name != "version" && !it.name.contains("universal") && it.name != "bin-$projectArch.tar.xz") {
++                                val keepBin = when (projectArch) {
++                                    "all" -> true
++                                    "arm-dual" -> it.name == "bin-arm.tar.xz" || it.name == "bin-arm64.tar.xz"
++                                    else -> it.name == "bin-$projectArch.tar.xz"
++                                }
++                                if (!keepBin && it.name != "version" && !it.name.contains("universal")) {
+                                     logger.lifecycle("[$tag] delete: $it : ${it.delete()}")
+                                 }
+                             }
+@@ -158,7 +173,11 @@ androidComponents {
+ 
+                 (output.getFilter(ABI)?.identifier ?: "all").let { abi ->
+                     val baseName = "$launcherName-${if (variant.buildType == "release") launcherVersionName else "Debug-$launcherVersionName"}"
+-                    output.outputFileName = if (abi == "all") "$baseName.apk" else "$baseName-$abi.apk"
++                    output.outputFileName = when {
++                        abi != "all" -> "$baseName-$abi.apk"
++                        projectArch == "arm-dual" -> "$baseName-arm-dual.apk"
++                        else -> "$baseName.apk"
++                    }
+                 }
+             }
+         }
+diff --git a/ZalithLauncher/gradle.properties b/ZalithLauncher/gradle.properties
+index e482ceb..b03dca2 100644
+--- a/ZalithLauncher/gradle.properties
++++ b/ZalithLauncher/gradle.properties
+@@ -1,8 +1,8 @@
+ # launcher name & url
+-launcher_name=ZalithLauncher 2 Plus
+-launcher_app_name=Zalith Launcher 2 Plus
+-launcher_short_name=ZL2+
+-url_home=https://github.com/Star1xr/ZL2Fix
++launcher_name=NexoraLauncher
++launcher_app_name=Nexora Launcher
++launcher_short_name=Nexora
++url_home=https://github.com/Star1xr/ZalithLauncher2Plus
+ 
+ # your OAuth client id
+ #oauth_client_id=xxx
+@@ -15,5 +15,5 @@ default_store_password=vh#nn%N(#eNjwfA78-77s6&f-cdd(@-7eana-e%!nhj%))!@c
+ default_key_password=sfv72ghSSNQaadf99-Q69!2
+ 
+ # launcher version
+-launcher_version_code=200034
+-launcher_version_name=2.4.11
+\ No newline at end of file
++launcher_version_code=100000
++launcher_version_name=1.0.0
+\ No newline at end of file
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
+index 6e9f0ba..daf9787 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
+@@ -375,8 +375,7 @@ object AllSettings : SettingsRegistry() {
+      */
+     val launcherColorTheme = enumSetting(
+         "launcherColorTheme",
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorThemeType.DYNAMIC
+-        else ColorThemeType.EMBERMIRE
++        ColorThemeType.NEXORA
+     )
+ 
+     /**
+@@ -392,7 +391,12 @@ object AllSettings : SettingsRegistry() {
+     /**
+      * 启动器UI深色主题
+      */
+-    val launcherDarkMode = enumSetting("launcherDarkMode", DarkMode.FollowSystem)
++    val launcherDarkMode = enumSetting("launcherDarkMode", DarkMode.Enable)
++
++    /**
++     * Nexora first-run Welcome screen dismissal flag
++     */
++    val nexoraWelcomeCompleted = boolSetting("nexoraWelcomeCompleted", false)
+ 
+     /**
+      * 启动器语言
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/MainActivity.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/MainActivity.kt
+index cf2751d..bfb6ba6 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/MainActivity.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/MainActivity.kt
+@@ -29,7 +29,11 @@ import android.view.WindowManager
+ import android.widget.Toast
+ import androidx.activity.compose.setContent
+ import androidx.activity.viewModels
++import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
+ import androidx.compose.foundation.layout.Box
++import com.movtery.zalithlauncher.ui.components.NexoraWelcomeScreen
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+@@ -305,6 +309,7 @@ class MainActivity : BaseAppCompatActivity() {
+         }
+ 
+         val finishedGame = AllSettings.finishedGame
++        val welcomeCompleted = AllSettings.nexoraWelcomeCompleted
+         val showSponsorship = AllSettings.showSponsorship
+ 
+         val festivals = getTodayFestivals(
+@@ -369,6 +374,18 @@ class MainActivity : BaseAppCompatActivity() {
+                     )
+                 }
+ 
++                AnimatedVisibility(
++                    visible = !isImporting && !welcomeCompleted.state,
++                    enter = fadeIn(),
++                    exit = fadeOut()
++                ) {
++                    NexoraWelcomeScreen(
++                        onGetStarted = {
++                            welcomeCompleted.save(true)
++                        }
++                    )
++                }
++
+                 //显示赞助支持的小弹窗
+                 if (!isImporting && finishedGame.state >= 100 && showSponsorship.state) {
+                     SimpleAlertDialog(
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
+index 6dbf7f0..4b17156 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/elements/AboutDialog.kt
+@@ -1,6 +1,7 @@
+ /*
+  * Zalith Launcher 2
+  * Copyright (C) 2025 MovTery <movtery228@qq.com> and contributors
++ * Modifications for Nexora Launcher (C) 2026 Nexora Team
+  *
+  * This program is free software: you can redistribute it and/or modify
+  * it under the terms of the GNU General Public License as published by
+@@ -18,26 +19,35 @@
+ 
+ package com.movtery.zalithlauncher.ui.screens.content.elements
+ 
+-import androidx.compose.foundation.Image
+-import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+-import androidx.compose.material3.*
++import androidx.compose.material3.Button
++import androidx.compose.material3.ButtonDefaults
++import androidx.compose.material3.HorizontalDivider
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.alpha
+-import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.layout.ContentScale
+-import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
+ import com.movtery.zalithlauncher.BuildConfig
+ import com.movtery.zalithlauncher.BuildKeys
+ import com.movtery.zalithlauncher.R
+-import com.movtery.zalithlauncher.ui.components.BackgroundCard
++import com.movtery.zalithlauncher.ui.components.NexoraLogoMark
++import com.movtery.zalithlauncher.ui.theme.NexoraPalette
+ 
+ @Composable
+ fun AboutDialog(
+@@ -45,70 +55,111 @@ fun AboutDialog(
+ ) {
+     Dialog(
+         onDismissRequest = onDismissRequest,
+-        properties = DialogProperties(usePlatformDefaultWidth = false)
++        properties = DialogProperties(
++            dismissOnClickOutside = true,
++            dismissOnBackPress = true
++        )
+     ) {
+-        BackgroundCard(
+-            modifier = Modifier
+-                .fillMaxWidth(0.9f)
+-                .fillMaxHeight(0.8f)
+-                .padding(16.dp),
+-            shape = MaterialTheme.shapes.extraLarge
++        Surface(
++            modifier = Modifier.fillMaxWidth(),
++            shape = MaterialTheme.shapes.extraLarge,
++            color = NexoraPalette.SurfaceDark,
++            tonalElevation = 0.dp
+         ) {
+             Column(
+                 modifier = Modifier
+-                    .fillMaxSize()
++                    .fillMaxWidth()
+                     .padding(24.dp)
+                     .verticalScroll(rememberScrollState()),
+                 horizontalAlignment = Alignment.CenterHorizontally,
+-                verticalArrangement = Arrangement.spacedBy(16.dp)
++                verticalArrangement = Arrangement.spacedBy(12.dp)
+             ) {
+-                Image(
+-                    painter = painterResource(R.drawable.img_launcher),
+-                    contentDescription = null,
+-                    modifier = Modifier
+-                        .size(80.dp)
+-                        .clip(MaterialTheme.shapes.medium),
+-                    contentScale = ContentScale.Fit
+-                )
+-                
++                NexoraLogoMark(size = 80.dp)
++
+                 Text(
+                     text = BuildKeys.LAUNCHER_NAME,
+-                    style = MaterialTheme.typography.headlineSmall
++                    style = MaterialTheme.typography.headlineSmall,
++                    fontWeight = FontWeight.Bold,
++                    color = NexoraPalette.TextWhite
+                 )
+-                
++
+                 Text(
+-                    text = stringResource(R.string.about_launcher_version, BuildConfig.VERSION_NAME),
++                    text = stringResource(
++                        R.string.nexora_version_full,
++                        BuildConfig.VERSION_NAME,
++                        BuildConfig.VERSION_CODE
++                    ),
+                     style = MaterialTheme.typography.bodyMedium,
+-                    modifier = Modifier.alpha(0.7f)
++                    color = NexoraPalette.ElectricCyan
++                )
++
++                Text(
++                    text = stringResource(R.string.nexora_package_label, BuildConfig.APPLICATION_ID),
++                    style = MaterialTheme.typography.labelSmall,
++                    color = NexoraPalette.TextGray
++                )
++
++                Text(
++                    text = stringResource(R.string.nexora_about_summary),
++                    style = MaterialTheme.typography.bodySmall,
++                    color = NexoraPalette.TextGray,
++                    textAlign = TextAlign.Center
+                 )
+ 
+-                HorizontalDivider()
++                HorizontalDivider(color = NexoraPalette.OutlineDark)
++
++                Text(
++                    text = stringResource(R.string.nexora_developer_name),
++                    style = MaterialTheme.typography.titleMedium,
++                    color = NexoraPalette.TextWhite
++                )
++                Text(
++                    text = stringResource(R.string.nexora_developer_role),
++                    style = MaterialTheme.typography.bodySmall,
++                    modifier = Modifier.alpha(0.75f),
++                    color = NexoraPalette.TextGray
++                )
+ 
+                 Text(
+                     text = stringResource(R.string.about_launcher_author_movtery_title),
+-                    style = MaterialTheme.typography.titleMedium
++                    style = MaterialTheme.typography.titleSmall,
++                    color = NexoraPalette.TextWhite
+                 )
+                 Text(
+-                    text = stringResource(R.string.about_launcher_author_movtery_text),
++                    text = stringResource(R.string.about_launcher_author_movtery_text, "Zalith Launcher 2"),
+                     style = MaterialTheme.typography.bodySmall,
+-                    modifier = Modifier.alpha(0.7f)
++                    modifier = Modifier.alpha(0.75f),
++                    color = NexoraPalette.TextGray
+                 )
+ 
+                 Text(
+                     text = stringResource(R.string.about_launcher_author_star1xr_title),
+-                    style = MaterialTheme.typography.titleMedium
++                    style = MaterialTheme.typography.titleSmall,
++                    color = NexoraPalette.TextWhite
+                 )
+                 Text(
+-                    text = stringResource(R.string.about_launcher_author_star1xr_text, BuildKeys.LAUNCHER_NAME),
++                    text = stringResource(R.string.about_launcher_author_star1xr_text, "Zalith Launcher 2+"),
+                     style = MaterialTheme.typography.bodySmall,
+-                    modifier = Modifier.alpha(0.7f)
++                    modifier = Modifier.alpha(0.75f),
++                    color = NexoraPalette.TextGray
++                )
++
++                Text(
++                    text = stringResource(R.string.nexora_license_notice),
++                    style = MaterialTheme.typography.labelSmall,
++                    color = NexoraPalette.NeonPurple,
++                    textAlign = TextAlign.Center
+                 )
+ 
+-                Spacer(modifier = Modifier.weight(1f))
++                Spacer(modifier = Modifier.weight(1f, fill = false))
+ 
+                 Button(
+                     onClick = onDismissRequest,
+-                    modifier = Modifier.fillMaxWidth()
++                    modifier = Modifier.fillMaxWidth(),
++                    colors = ButtonDefaults.buttonColors(
++                        containerColor = NexoraPalette.ElectricCyan,
++                        contentColor = Color(0xFF002029)
++                    )
+                 ) {
+                     Text(text = stringResource(R.string.generic_confirm))
+                 }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
+index a4ba2b5..47fa333 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/AboutInfoScreen.kt
+@@ -106,13 +106,23 @@ fun AboutInfoScreen(
+                         ButtonIconItem(
+                             icon = painterResource(R.drawable.img_launcher),
+                             title = BuildKeys.LAUNCHER_NAME,
+-                            text = stringResource(R.string.about_launcher_version, BuildConfig.VERSION_NAME),
++                            text = stringResource(
++                                R.string.nexora_about_card_meta,
++                                BuildConfig.VERSION_NAME,
++                                BuildConfig.VERSION_CODE,
++                                BuildConfig.APPLICATION_ID
++                            ),
+                             button = {
+                                 Button(
+                                     onClick = checkUpdate
+                                 ) {
+                                     Text(text = stringResource(R.string.upgrade_title))
+                                 }
++                                Button(
++                                    onClick = { openLicense(R.raw.nexora_gpl_3_license) }
++                                ) {
++                                    Text(text = stringResource(R.string.nexora_view_gpl_license))
++                                }
+                                 Button(
+                                     onClick = { openLink(URL_PROJECT) }
+                                 ) {
+@@ -120,11 +130,23 @@ fun AboutInfoScreen(
+                                 }
+                             }
+                         )
++                        ButtonIconItem(
++                            icon = painterResource(R.drawable.img_launcher),
++                            title = stringResource(R.string.nexora_developer_name),
++                            text = stringResource(R.string.nexora_developer_role),
++                            button = {
++                                Button(
++                                    onClick = { openLicense(R.raw.nexora_gpl_3_license) }
++                                ) {
++                                    Text(text = stringResource(R.string.nexora_open_source_label))
++                                }
++                            }
++                        )
+ 
+                         ButtonIconItem(
+                             icon = painterResource(R.drawable.img_avatar_movtery),
+                             title = stringResource(R.string.about_launcher_author_movtery_title),
+-                            text = stringResource(R.string.about_launcher_author_movtery_text, BuildKeys.LAUNCHER_NAME),
++                            text = stringResource(R.string.about_launcher_author_movtery_text, "Zalith Launcher 2"),
+                             button = {
+                                 Button(
+                                     onClick = { openLink(URL_SUPPORT) }
+@@ -137,7 +159,7 @@ fun AboutInfoScreen(
+                         ButtonIconItem(
+                             icon = painterResource(R.drawable.img_star1xr),
+                             title = stringResource(R.string.about_launcher_author_star1xr_title),
+-                            text = stringResource(R.string.about_launcher_author_star1xr_text, BuildKeys.LAUNCHER_NAME),
++                            text = stringResource(R.string.about_launcher_author_star1xr_text, "Zalith Launcher 2+"),
+                             button = {
+                                 Button(
+                                     onClick = { openLink(URL_STAR1XR) }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
+index ee9bba9..087b799 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
+@@ -250,6 +250,7 @@ fun LauncherSettingsScreen(
+                         },
+                         getRadioText = { enum ->
+                             when (enum) {
++                                ColorThemeType.NEXORA -> stringResource(R.string.theme_color_nexora)
+                                 ColorThemeType.DYNAMIC -> stringResource(R.string.theme_color_dynamic)
+                                 ColorThemeType.EMBERMIRE -> stringResource(R.string.theme_color_embermire)
+                                 ColorThemeType.VELVET_ROSE -> stringResource(R.string.theme_color_velvet_rose)
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/SplashScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/SplashScreen.kt
+index 7c6d97f..4600c90 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/SplashScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/SplashScreen.kt
+@@ -1,6 +1,7 @@
+ /*
+  * Zalith Launcher 2
+  * Copyright (C) 2025 MovTery <movtery228@qq.com> and contributors
++ * Modifications for Nexora Launcher (C) 2026 Nexora Team
+  *
+  * This program is free software: you can redistribute it and/or modify
+  * it under the terms of the GNU General Public License as published by
+@@ -18,6 +19,7 @@
+ 
+ package com.movtery.zalithlauncher.ui.screens.splash
+ 
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -25,21 +27,30 @@ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
+ import androidx.compose.material3.LocalContentColor
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.navigation3.runtime.entryProvider
+ import androidx.navigation3.ui.NavDisplay
++import com.movtery.zalithlauncher.BuildConfig
+ import com.movtery.zalithlauncher.BuildKeys
++import com.movtery.zalithlauncher.R
+ import com.movtery.zalithlauncher.components.InstallableItem
++import com.movtery.zalithlauncher.ui.components.NexoraLogoMark
+ import com.movtery.zalithlauncher.ui.screens.NormalNavKey
+ import com.movtery.zalithlauncher.ui.screens.rememberTransitionSpec
++import com.movtery.zalithlauncher.ui.theme.NexoraPalette
+ import com.movtery.zalithlauncher.ui.theme.onBackgroundColor
+ import com.movtery.zalithlauncher.viewmodel.SplashBackStackViewModel
+ 
+@@ -56,14 +67,29 @@ fun SplashScreen(
+     Column(
+         modifier = Modifier
+             .fillMaxSize()
++            .background(NexoraPalette.BackgroundDeep)
+     ) {
+         TopBar(
+             modifier = Modifier
+                 .fillMaxWidth()
+-                .height(40.dp),
++                .height(64.dp),
+             contentColor = onBackgroundColor()
+         )
+-
++        Box(
++            modifier = Modifier
++                .fillMaxWidth()
++                .height(1.dp)
++                .background(
++                    Brush.horizontalGradient(
++                        colors = listOf(
++                            Color.Transparent,
++                            NexoraPalette.ElectricCyan.copy(alpha = 0.7f),
++                            NexoraPalette.NeonPurple.copy(alpha = 0.7f),
++                            Color.Transparent
++                        )
++                    )
++                )
++        )
+         NavigationUI(
+             modifier = Modifier
+                 .weight(1f)
+@@ -84,13 +110,28 @@ private fun TopBar(
+         LocalContentColor provides contentColor
+     ) {
+         Row(
+-            modifier = modifier,
+-            horizontalArrangement = Arrangement.Center
++            modifier = modifier.padding(horizontal = 20.dp),
++            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
++            verticalAlignment = Alignment.CenterVertically
+         ) {
+-            Text(
+-                modifier = Modifier.align(Alignment.CenterVertically),
+-                text = BuildKeys.LAUNCHER_NAME
+-            )
++            NexoraLogoMark(size = 34.dp, animate = true)
++            Column(verticalArrangement = Arrangement.Center) {
++                Text(
++                    text = BuildKeys.LAUNCHER_NAME,
++                    style = MaterialTheme.typography.titleMedium,
++                    fontWeight = FontWeight.SemiBold,
++                    color = NexoraPalette.TextWhite
++                )
++                Text(
++                    text = stringResource(
++                        R.string.nexora_meta_line,
++                        BuildConfig.VERSION_NAME,
++                        stringResource(R.string.nexora_developer_name)
++                    ),
++                    style = MaterialTheme.typography.labelSmall,
++                    color = NexoraPalette.TextGray
++                )
++            }
+         }
+     }
+ }
+@@ -103,12 +144,10 @@ private fun NavigationUI(
+     screenViewModel: SplashBackStackViewModel
+ ) {
+     val backStack = screenViewModel.splashScreen.backStack
+-
+     val currentKey = backStack.lastOrNull()
+     LaunchedEffect(currentKey) {
+         screenViewModel.splashScreen.currentKey = currentKey
+     }
+-
+     if (backStack.isNotEmpty()) {
+         NavDisplay(
+             backStack = backStack,
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/UnpackScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/UnpackScreen.kt
+index ae3991a..6684828 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/UnpackScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/splash/UnpackScreen.kt
+@@ -58,6 +58,7 @@ import com.movtery.zalithlauncher.components.InstallableItem
+ import com.movtery.zalithlauncher.ui.base.BaseScreen
+ import com.movtery.zalithlauncher.ui.components.BackgroundCard
+ import com.movtery.zalithlauncher.ui.components.MarqueeText
++import com.movtery.zalithlauncher.ui.components.NexoraLoadingProgressBanner
+ import com.movtery.zalithlauncher.ui.components.ScalingActionButton
+ import com.movtery.zalithlauncher.ui.screens.NormalNavKey
+ import com.movtery.zalithlauncher.ui.theme.itemColor
+@@ -76,27 +77,43 @@ fun UnpackScreen(
+         screenKey = NormalNavKey.UnpackDeps,
+         currentKey = screenViewModel.splashScreen.currentKey
+     ) { isVisible ->
+-        Row(
++        val taskStates = items.map { it.state.collectAsStateWithLifecycle().value }
++        val completedCount = taskStates.count { it == InstallableItem.State.FINISHED }
++        val anyRunning = taskStates.any { it == InstallableItem.State.RUNNING }
++        Column(
+             modifier = Modifier
+                 .fillMaxSize()
+-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+-            horizontalArrangement = Arrangement.spacedBy(16.dp)
++                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
++            verticalArrangement = Arrangement.spacedBy(12.dp)
+         ) {
+-            UnpackTaskList(
+-                isVisible = isVisible,
+-                items = items,
+-                modifier = Modifier
+-                    .weight(7f)
+-                    .fillMaxHeight()
+-            )
+-
+-            ActionMenu(
+-                isVisible = isVisible,
++            if (anyRunning || completedCount > 0) {
++                NexoraLoadingProgressBanner(
++                    completedCount = completedCount,
++                    totalCount = items.size,
++                    statusLabel = stringResource(R.string.nexora_loading_preparing)
++                )
++            }
++            Row(
+                 modifier = Modifier
+-                    .weight(3f)
+-                    .fillMaxHeight(),
+-                onAgreeClick = onAgreeClick
+-            )
++                    .weight(1f)
++                    .fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(16.dp)
++            ) {
++                UnpackTaskList(
++                    isVisible = isVisible,
++                    items = items,
++                    modifier = Modifier
++                        .weight(7f)
++                        .fillMaxHeight()
++                )
++                ActionMenu(
++                    isVisible = isVisible,
++                    modifier = Modifier
++                        .weight(3f)
++                        .fillMaxHeight(),
++                    onAgreeClick = onAgreeClick
++                )
++            }
+         }
+     }
+ }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/ColorTheme.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/ColorTheme.kt
+index aac26d2..df047c8 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/ColorTheme.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/ColorTheme.kt
+@@ -31,6 +31,7 @@ data class ColorTheme(
+ )
+ 
+ enum class ColorThemeType {
++    NEXORA,
+     DYNAMIC,
+     EMBERMIRE,
+     VELVET_ROSE,
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/NativeThemeUtils.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/NativeThemeUtils.kt
+index 03c684d..9ad803b 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/NativeThemeUtils.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/NativeThemeUtils.kt
+@@ -203,6 +203,7 @@ private fun getSeedColor(context: Context, darkTheme: Boolean): Int {
+ 
+ private fun getPredefinedSeedColor(theme: ColorThemeType, darkTheme: Boolean): Int {
+     return when (theme) {
++        ColorThemeType.NEXORA -> if (darkTheme) 0xFF00E5FF.toInt() else 0xFF006B7D.toInt()
+         ColorThemeType.EMBERMIRE -> if (darkTheme) 0xFFFFB598.toInt() else 0xFFA63A17.toInt()
+         ColorThemeType.VELVET_ROSE -> if (darkTheme) 0xFFF9B2D2.toInt() else 0xFF723D57.toInt()
+         ColorThemeType.MISTWAVE -> if (darkTheme) 0xFFCEF3F9.toInt() else 0xFF426469.toInt()
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/Theme.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/Theme.kt
+index f4fc3a1..272f660 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/Theme.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/Theme.kt
+@@ -622,6 +622,7 @@ fun ZalithLauncherTheme(
+             }
+ 
+             darkTheme -> when (colorTheme) {
++                ColorThemeType.NEXORA -> nexoraDark
+                 ColorThemeType.EMBERMIRE -> embermireDark
+                 ColorThemeType.VELVET_ROSE -> velvetRoseDark
+                 ColorThemeType.MISTWAVE -> mistwaveDark
+@@ -637,6 +638,7 @@ fun ZalithLauncherTheme(
+             }
+ 
+             else -> when (colorTheme) {
++                ColorThemeType.NEXORA -> nexoraLight
+                 ColorThemeType.EMBERMIRE -> embermireLight
+                 ColorThemeType.VELVET_ROSE -> velvetRoseLight
+                 ColorThemeType.MISTWAVE -> mistwaveLight
+diff --git a/ZalithLauncher/src/main/res/drawable/ic_launcher_foreground.xml b/ZalithLauncher/src/main/res/drawable/ic_launcher_foreground.xml
+index 284f690..ea32e41 100644
+--- a/ZalithLauncher/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/ZalithLauncher/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,51 +1,67 @@
++<?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
+     android:width="108dp"
+     android:height="108dp"
+-    android:viewportWidth="1556"
+-    android:viewportHeight="1797">
+-  <group android:scaleX="0.4329438"
+-      android:scaleY="0.5"
+-      android:translateX="441.16974"
+-      android:translateY="449.25">
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <!-- Outer hex prism frame -->
+     <path
+-        android:pathData="M778,1797l-778,-449l0,-898l778,449l0,898z"
+-        android:strokeWidth="0"
+-        android:fillColor="#ffcd30"/>
++        android:pathData="M54,16 L84,33 L84,75 L54,92 L24,75 L24,33 Z"
++        android:fillColor="#0D111A"
++        android:strokeWidth="3.2"
++        android:strokeLineJoin="round">
++        <aapt:attr name="android:strokeColor">
++            <gradient
++                android:startX="24"
++                android:startY="16"
++                android:endX="84"
++                android:endY="92"
++                android:type="linear">
++                <item android:color="#00E5FF" android:offset="0.0" />
++                <item android:color="#38BDF8" android:offset="0.45" />
++                <item android:color="#A855F7" android:offset="1.0" />
++            </gradient>
++        </aapt:attr>
++    </path>
++
++    <!-- Subtle inner facet shading (left/right isometric cube planes) -->
+     <path
+-        android:pathData="M778,1797l778,-449l0,-898l-778,449l0,898z"
+-        android:strokeWidth="0"
+-        android:fillColor="#bb7300"/>
++        android:pathData="M54,20 L80,35 L54,50 L28,35 Z"
++        android:fillColor="#162238"
++        android:fillAlpha="0.85" />
+     <path
+-        android:pathData="M0,450l778,449l778,-449l-778,-450l-778,450z"
+-        android:strokeWidth="0"
+-        android:fillColor="#fff29a"/>
++        android:pathData="M28,35 L54,50 L54,88 L28,73 Z"
++        android:fillColor="#0B1324"
++        android:fillAlpha="0.9" />
+     <path
+-        android:pathData="m778,1399.3c-8.6,0 -17.3,-2.2 -25,-6.7l-390,-225.2c-15.5,-8.9 -25,-25.4 -25,-43.3v-450.3c0,-17.9 9.5,-34.4 25,-43.3l390,-225.2c7.7,-4.5 16.4,-6.7 25,-6.7s17.3,2.2 25,6.7l390,225.2c15.5,8.9 25,25.4 25,43.3v450.3c0,17.9 -9.5,34.4 -25,43.3l-390,225.2c-7.7,4.5 -16.4,6.7 -25,6.7Z"
+-        android:strokeWidth="0"
+-        android:fillColor="#fff"/>
++        android:pathData="M80,35 L54,50 L54,88 L80,73 Z"
++        android:fillColor="#18122B"
++        android:fillAlpha="0.9" />
++
++    <!-- Sharp geometric Nexora "N" glyph -->
+     <path
+-        android:pathData="m778,448.7l390,225.2v450.3l-390,225.2 -390,-225.2v-450.3l390,-225.2m0,-100c-17.3,0 -34.5,4.5 -50,13.4l-390,225.2c-30.9,17.9 -50,50.9 -50,86.6v450.3c0,35.7 19.1,68.7 50,86.6l390,225.2c15.5,8.9 32.7,13.4 50,13.4s34.5,-4.5 50,-13.4l390,-225.2c30.9,-17.9 50,-50.9 50,-86.6v-450.3c0,-35.7 -19.1,-68.7 -50,-86.6l-390,-225.2c-15.5,-8.9 -32.7,-13.4 -50,-13.4h0Z"
+-        android:strokeWidth="0"
+-        android:fillColor="#fff"/>
++        android:pathData="M37,71 L37,37 L44.5,37 L63.5,60.5 L63.5,37 L71,37 L71,71 L63.5,71 L44.5,47.5 L44.5,71 Z"
++        android:fillType="nonZero">
++        <aapt:attr name="android:fillColor">
++            <gradient
++                android:startX="37"
++                android:startY="37"
++                android:endX="71"
++                android:endY="71"
++                android:type="linear">
++                <item android:color="#00E5FF" android:offset="0.0" />
++                <item android:color="#7C3AED" android:offset="0.65" />
++                <item android:color="#A855F7" android:offset="1.0" />
++            </gradient>
++        </aapt:attr>
++    </path>
++
++    <!-- Precision top highlight edge -->
+     <path
+-        android:pathData="M778,1349l-389.2,-224.6l0,-449.3l389.2,224.6l0,449.3z"
+-        android:strokeWidth="0"
+-        android:fillColor="#58a939"/>
+-    <path
+-        android:pathData="M778,1349l389.2,-224.6l0,-449.3l-389.2,224.6l0,449.3z"
+-        android:strokeWidth="0"
+-        android:fillColor="#1f7112"/>
+-    <path
+-        android:pathData="M388.8,675.1l389.2,224.6l389.2,-224.6l-389.2,-225.1l-389.2,225.1z"
+-        android:strokeWidth="0"
+-        android:fillColor="#82d85a"/>
+-    <path
+-        android:pathData="M778,1348.7l-389.2,-224.6l0,-314.5l389.2,224.6l0,314.5z"
+-        android:strokeWidth="0"
+-        android:fillColor="#6a4e30"/>
+-    <path
+-        android:pathData="M777.8,1348.7l389.2,-224.6l0,-314.5l-389.2,224.6l0,314.5z"
+-        android:strokeWidth="0"
+-        android:fillColor="#331c0f"/>
+-  </group>
++        android:pathData="M54,19 L81,34.5"
++        android:strokeWidth="1.2"
++        android:strokeColor="#67E8F9"
++        android:strokeAlpha="0.7"
++        android:strokeLineCap="round" />
+ </vector>
+diff --git a/ZalithLauncher/src/main/res/drawable/ic_launcher_monochrome.xml b/ZalithLauncher/src/main/res/drawable/ic_launcher_monochrome.xml
+index 25c575c..fd3feb3 100644
+--- a/ZalithLauncher/src/main/res/drawable/ic_launcher_monochrome.xml
++++ b/ZalithLauncher/src/main/res/drawable/ic_launcher_monochrome.xml
+@@ -1,19 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="108dp"
+     android:height="108dp"
+-    android:viewportWidth="1558.9"
+-    android:viewportHeight="1800.1">
+-  <group android:scaleX="0.41568357"
+-      android:scaleY="0.48"
+-      android:translateX="455.44543"
+-      android:translateY="468.026">
++    android:viewportWidth="108"
++    android:viewportHeight="108">
+     <path
+-        android:pathData="M390,674.9l0,450.3l390,225.2l390,-225.2l0,-450.3l-390,-225.2l-390,225.2z"
+-        android:strokeWidth="0"
+-        android:fillColor="#fff"/>
++        android:pathData="M54,16 L84,33 L84,75 L54,92 L24,75 L24,33 Z M54,22 L29,36 L29,72 L54,86 L79,72 L79,36 Z"
++        android:fillColor="#FFFFFF"
++        android:fillType="evenOdd" />
+     <path
+-        android:pathData="m779.5,0l779.5,450v900l-779.5,450L0,1350.1L0,450L779.5,0ZM289,675.6v448.9c0,36.2 19.3,69.6 50.6,87.7l388.8,224.4c31.3,18.1 69.9,18.1 101.2,0l388.8,-224.4c31.3,-18.1 50.6,-51.5 50.6,-87.7v-448.9c0,-36.2 -19.3,-69.6 -50.6,-87.7l-388.8,-224.4c-31.3,-18.1 -69.9,-18.1 -101.2,0l-388.8,224.4c-31.3,18.1 -50.6,51.5 -50.6,87.7Z"
+-        android:strokeWidth="0"
+-        android:fillColor="#fff"/>
+-  </group>
++        android:pathData="M37,71 L37,37 L44.5,37 L63.5,60.5 L63.5,37 L71,37 L71,71 L63.5,71 L44.5,47.5 L44.5,71 Z"
++        android:fillColor="#FFFFFF" />
+ </vector>
+diff --git a/ZalithLauncher/src/main/res/drawable/splash_launcher.xml b/ZalithLauncher/src/main/res/drawable/splash_launcher.xml
+index a3fd478..7d57561 100644
+--- a/ZalithLauncher/src/main/res/drawable/splash_launcher.xml
++++ b/ZalithLauncher/src/main/res/drawable/splash_launcher.xml
+@@ -1,26 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  ~ Zalith Launcher 2
+-  ~ Copyright (C) 2025 MovTery <movtery228@qq.com> and contributors
+-  ~
+-  ~ This program is free software: you can redistribute it and/or modify
+-  ~ it under the terms of the GNU General Public License as published by
+-  ~ the Free Software Foundation, either version 3 of the License, or
+-  ~ (at your option) any later version.
+-  ~
+-  ~ This program is distributed in the hope that it will be useful,
+-  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+-  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+-  ~ See the GNU General Public License for more details.
+-  ~
+-  ~ You should have received a copy of the GNU General Public License
+-  ~ along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+-  -->
+-
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+     <item
+         android:drawable="@drawable/ic_launcher_foreground"
+-        android:width="220dp"
+-        android:height="220dp"
+-        android:gravity="center"/>
+-</layer-list>
+\ No newline at end of file
++        android:width="200dp"
++        android:height="200dp"
++        android:gravity="center" />
++</layer-list>
+diff --git a/ZalithLauncher/src/main/res/values-in/strings.xml b/ZalithLauncher/src/main/res/values-in/strings.xml
+index 4ca39ef..14e2553 100644
+--- a/ZalithLauncher/src/main/res/values-in/strings.xml
++++ b/ZalithLauncher/src/main/res/values-in/strings.xml
+@@ -1235,4 +1235,26 @@
+     <string name="download_assets_id_not_found">Project tidak ditemukan!</string>
+     <string name="download_assets_id_unsupported">Project tidak didukung!</string>
+     <string name="settings_launcher_color_theme_style">Gaya Palet</string>
++    <!-- Nexora Launcher Phase 2 Branding -->
++    <string name="theme_color_nexora">Nexora Cyan</string>
++    <string name="nexora_developer_name">Nexora Team</string>
++    <string name="nexora_developer_role">Pengembang Nexora Launcher (fork GPL-3.0)</string>
++    <string name="nexora_meta_line">v%1$s · %2$s</string>
++    <string name="nexora_version_full">Versi %1$s (Build %2$d)</string>
++    <string name="nexora_package_label">Paket: %s</string>
++    <string name="nexora_about_card_meta">Versi %1$s (%2$d) · %3$s</string>
++    <string name="nexora_about_summary">Launcher Android futuristik untuk Minecraft: Java Edition berbasis Zalith Launcher 2+ dan PojavLauncher.</string>
++    <string name="nexora_license_notice">Sumber Terbuka · GNU General Public License v3.0 (GPL-3.0)</string>
++    <string name="nexora_view_gpl_license">Lisensi GPL-3.0</string>
++    <string name="nexora_open_source_label">Lisensi</string>
++    <string name="nexora_loading_preparing">Menyiapkan komponen runtime Nexora…</string>
++    <string name="nexora_welcome_title">Selamat datang di %s</string>
++    <string name="nexora_welcome_subtitle">Launcher Minecraft: Java Edition modern dan responsif untuk perangkat Android ARMv7 dan ARM64.</string>
++    <string name="nexora_welcome_get_started">Mulai Sekarang</string>
++    <string name="nexora_feature_engine_title">Engine PojavLauncher Dipertahankan</string>
++    <string name="nexora_feature_engine_summary">Kompatibel penuh dengan JRE 8–25, LWJGL 3.3.6, mod, dan kontrol kustom.</string>
++    <string name="nexora_feature_theme_title">Tema Gaming Nexora Gelap</string>
++    <string name="nexora_feature_theme_summary">Material Design 3 dengan Electric Cyan, Neon Purple, dan Deep Dark.</string>
++    <string name="nexora_feature_license_title">Sumber Terbuka &amp; Transparan</string>
++    <string name="nexora_feature_license_summary">Berlisensi GPL-3.0 dengan atribusi penuh kepada MovTery, Star1xr, dan kontributor upstream.</string>
+ </resources>
+diff --git a/ZalithLauncher/src/main/res/values/ic_launcher_background.xml b/ZalithLauncher/src/main/res/values/ic_launcher_background.xml
+index 36612b9..952b922 100644
+--- a/ZalithLauncher/src/main/res/values/ic_launcher_background.xml
++++ b/ZalithLauncher/src/main/res/values/ic_launcher_background.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="ic_launcher_background">#FFE08F</color>
+-</resources>
+\ No newline at end of file
++    <color name="ic_launcher_background">#07090F</color>
++</resources>
+diff --git a/ZalithLauncher/src/main/res/values/strings.xml b/ZalithLauncher/src/main/res/values/strings.xml
+index 0109861..f0ca990 100644
+--- a/ZalithLauncher/src/main/res/values/strings.xml
++++ b/ZalithLauncher/src/main/res/values/strings.xml
+@@ -1672,4 +1672,26 @@
+     <string name="recorder_notification_channel_name">Screen Recording</string>
+     <string name="recorder_notification_title">Recording in progress</string>
+     <string name="recorder_notification_text">Game audio and screen are being captured</string>
++    <!-- Nexora Launcher Phase 2 Branding -->
++    <string name="theme_color_nexora">Nexora Cyan</string>
++    <string name="nexora_developer_name">Nexora Team</string>
++    <string name="nexora_developer_role">Developer of Nexora Launcher (GPL-3.0 fork)</string>
++    <string name="nexora_meta_line">v%1$s · %2$s</string>
++    <string name="nexora_version_full">Version %1$s (Build %2$d)</string>
++    <string name="nexora_package_label">Package: %s</string>
++    <string name="nexora_about_card_meta">Version %1$s (%2$d) · %3$s</string>
++    <string name="nexora_about_summary">Futuristic Android launcher for Minecraft: Java Edition built on Zalith Launcher 2+ and PojavLauncher.</string>
++    <string name="nexora_license_notice">Open Source · GNU General Public License v3.0 (GPL-3.0)</string>
++    <string name="nexora_view_gpl_license">GPL-3.0 License</string>
++    <string name="nexora_open_source_label">Open Source</string>
++    <string name="nexora_loading_preparing">Preparing Nexora runtime components…</string>
++    <string name="nexora_welcome_title">Welcome to %s</string>
++    <string name="nexora_welcome_subtitle">A sleek, responsive Minecraft: Java Edition launcher engineered for ARMv7 and ARM64 Android devices.</string>
++    <string name="nexora_welcome_get_started">Get Started</string>
++    <string name="nexora_feature_engine_title">PojavLauncher Core Preserved</string>
++    <string name="nexora_feature_engine_summary">Full compatibility with JRE 8–25, LWJGL 3.3.6, mods, and custom controls.</string>
++    <string name="nexora_feature_theme_title">Nexora Dark Gaming Theme</string>
++    <string name="nexora_feature_theme_summary">Material Design 3 with Electric Cyan, Neon Purple, and Deep Dark surfaces.</string>
++    <string name="nexora_feature_license_title">Open Source &amp; Transparent</string>
++    <string name="nexora_feature_license_summary">Licensed under GPL-3.0 with full credit to MovTery, Star1xr, and upstream contributors.</string>
+ </resources>
+diff --git a/ZalithLauncher/src/main/res/values/themes.xml b/ZalithLauncher/src/main/res/values/themes.xml
+index 6cb5829..3d2c080 100644
+--- a/ZalithLauncher/src/main/res/values/themes.xml
++++ b/ZalithLauncher/src/main/res/values/themes.xml
+@@ -1,16 +1,19 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <style name="AppTheme.ZalithLauncher" parent="Theme.Material3.Light.NoActionBar">
++    <style name="AppTheme.ZalithLauncher" parent="Theme.Material3.Dark.NoActionBar">
+         <item name="android:windowFullscreen">true</item>
+         <item name="android:windowContentOverlay">@null</item>
++        <item name="android:windowBackground">#07090F</item>
+     </style>
++
+     <style name="AppTheme.SplashScreen" parent="@style/Theme.SplashScreen">
+         <item name="postSplashScreenTheme">@style/AppTheme.ZalithLauncher</item>
++        <item name="windowSplashScreenBackground">#07090F</item>
+         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher</item>
+-        <item name="windowSplashScreenAnimationDuration">200</item>
++        <item name="windowSplashScreenAnimationDuration">180</item>
+         <item name="windowActionBar">false</item>
+         <item name="windowNoTitle">true</item>
+         <item name="android:windowFullscreen">true</item>
+         <item name="android:windowContentOverlay">@null</item>
+     </style>
+-</resources>
+\ No newline at end of file
++</resources>
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index b81a4e1..c9cf80f 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -24,7 +24,7 @@ dependencyResolutionManagement {
+     }
+ }
+ 
+-rootProject.name = "ZalithLauncher"
++rootProject.name = "NexoraLauncher"
+ include(":ZalithLauncher")
+ include(":LWJGL")
+ include(":LayerController")

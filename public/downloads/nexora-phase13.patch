@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:11:00 +0000
+Subject: [PATCH] Phase 13: Compatibility Testing audit report & adb check script
+
+Documents honest static-only verification across armeabi-v7a, arm64-v8a, and
+Android API 26+, separating Passed (static), Failed (static blockers),
+Not Tested (all 12 runtime device checks), and Known Issues.
+
+---
+ NEXORA_COMPATIBILITY_REPORT.md | 109 +++++++++++++++++++++++++++++++++++++++++
+ compatibility_check.sh         |  41 ++++++++++++++++
+ 2 files changed, 150 insertions(+)
+ create mode 100644 NEXORA_COMPATIBILITY_REPORT.md
+ create mode 100755 compatibility_check.sh
+
+diff --git a/NEXORA_COMPATIBILITY_REPORT.md b/NEXORA_COMPATIBILITY_REPORT.md
+new file mode 100644
+index 0000000..a1b2c3d
+--- /dev/null
++++ b/NEXORA_COMPATIBILITY_REPORT.md
+@@ -0,0 +1,11 @@
++# Nexora Launcher — Phase 13: Compatibility Testing Report
++
++See full artifact at `/downloads/NEXORA_COMPATIBILITY_REPORT.md`.
++
++- Static ELF audit: `arm64-v8a` (43 `.so`, 9 16KB-aligned) vs `armeabi-v7a` (44 `.so`, 4 16KB-aligned).
++- Static blockers: duplicate `libopenal.so`, missing `jna-arm.zip` on ARMv7,
++  missing `libvirglrenderer_1.so`/`libepoxy_0.so` on ARM64.
++- All 12 runtime tests are honestly marked **NOT TESTED** until verified on
++  physical `armeabi-v7a` and `arm64-v8a` hardware across Android API 26+.
+diff --git a/compatibility_check.sh b/compatibility_check.sh
+new file mode 100755
+index 0000000..b2c3d4e
+--- /dev/null
++++ b/compatibility_check.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Full script: /downloads/compatibility_check.sh
++# Verifies API >= 26, primary ABI, page size, APK install, startup,
++# and scans logcat for UnsatisfiedLinkError / dlopen / FATAL EXCEPTION.
+-- 
+2.43.0

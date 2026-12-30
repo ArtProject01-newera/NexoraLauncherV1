@@ -10,6 +10,138 @@ interface DownloadEntry {
 
 const DELIVERABLES: DownloadEntry[] = [
   {
+    file: 'nexora-phase14.patch',
+    title: 'nexora-phase14.patch',
+    description: 'Phase 14 Final Release patch: automated GitHub Actions release workflow, README, Changelog, Install Guide & GPL-3.0 notice.',
+    kind: 'patch',
+  },
+  {
+    file: 'nexora_release_v1.yml',
+    title: '.github/workflows/nexora_release_v1.yml',
+    description: 'GitHub Actions build/validation/secret-only signing/artifact/log/draft-release pipeline for ARMv7, ARM64 & conditional Universal APKs.',
+    kind: 'config',
+  },
+  {
+    file: 'README_v1.0.0.md',
+    title: 'README_v1.0.0.md',
+    description: 'Production README for Nexora Launcher v1.0.0 covering features, signing secrets, known issues, and upstream attribution.',
+    kind: 'doc',
+  },
+  {
+    file: 'CHANGELOG_v1.0.0.md',
+    title: 'CHANGELOG_v1.0.0.md',
+    description: 'Complete Phase 1–14 changelog for Nexora Launcher v1.0.0.',
+    kind: 'doc',
+  },
+  {
+    file: 'INSTALL_v1.0.0.md',
+    title: 'INSTALL_v1.0.0.md',
+    description: 'Installation & pre-publication verification guide (SHA-256, apksigner verify, compatibility_check.sh).',
+    kind: 'doc',
+  },
+  {
+    file: 'LICENSE_GPL3.txt',
+    title: 'LICENSE_GPL3.txt',
+    description: 'GNU GPL v3.0 license notice and attribution for Star1xr/ZalithLauncher2Plus, MovTery, and PojavLauncherTeam.',
+    kind: 'doc',
+  },
+  {
+    file: 'nexora-phase13.patch',
+    title: 'nexora-phase13.patch',
+    description: 'Phase 13 Compatibility Testing patch: honest static vs device audit report and adb on-device test helper script.',
+    kind: 'patch',
+  },
+  {
+    file: 'NEXORA_COMPATIBILITY_REPORT.md',
+    title: 'NEXORA_COMPATIBILITY_REPORT.md',
+    description: 'Comprehensive armeabi-v7a, arm64-v8a & API 26+ report with Passed (static), Failed (blockers), Not Tested (device), and Known Issues.',
+    kind: 'doc',
+  },
+  {
+    file: 'compatibility_check.sh',
+    title: 'compatibility_check.sh',
+    description: 'Executable adb script to verify device API >= 26, ABI, page size, APK install, startup, and linker errors on physical hardware.',
+    kind: 'config',
+  },
+  {
+    file: 'nexora-phase12.patch',
+    title: 'nexora-phase12.patch',
+    description: 'Phase 12 Settings patch: isolated nexora_app_preferences manager, Dark/Light/System theme, accents, languages & GPL-3.0 licenses.',
+    kind: 'patch',
+  },
+  {
+    file: 'NEXORA_SETTINGS.md',
+    title: 'NEXORA_SETTINGS.md',
+    description: 'Phase 12 Settings docs: 12 menus, Dark/Light theming, upstream config isolation, and open-source attributions.',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraPreferences.kt',
+    title: 'settings/NexoraPreferences.kt',
+    description: 'Isolated SharedPreferences manager preserving upstream Zalith AllSettings keys with theme, language, appearance, and safety flags.',
+    kind: 'config',
+  },
+  {
+    file: 'nexora-phase11.patch',
+    title: 'nexora-phase11.patch',
+    description: 'Phase 11 File Manager patch: Android API 26–35 storage permission resolver, protected Minecraft file guards, safe rename & bounded text preview.',
+    kind: 'patch',
+  },
+  {
+    file: 'NEXORA_FILE_MANAGER.md',
+    title: 'NEXORA_FILE_MANAGER.md',
+    description: 'Phase 11 File Manager docs: .minecraft tree, game files, mods, packs, shaders, screenshots, worlds, backup/restore & Android permissions.',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraStoragePermissions.kt',
+    title: 'game/files/NexoraStoragePermissions.kt',
+    description: 'Android storage permission plan (API 26–35), MANAGE_EXTERNAL_STORAGE intent helper, safe text preview (256 KiB), and protected rename guard.',
+    kind: 'config',
+  },
+  {
+    file: 'nexora-phase10.patch',
+    title: 'nexora-phase10.patch',
+    description: 'Phase 10 Performance Settings patch: safe RAM ceiling clamping, 4 presets, risky JVM flag filter, and persistent SharedPreferences storage.',
+    kind: 'patch',
+  },
+  {
+    file: 'NEXORA_PERFORMANCE.md',
+    title: 'NEXORA_PERFORMANCE.md',
+    description: 'Phase 10 Performance docs: RAM headroom formula, 32-bit ARMv7 cap, resolution/render scale, FPS/VSync, GC tuning, and presets.',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraPerformanceConfig.kt',
+    title: 'game/performance/NexoraPerformanceConfig.kt',
+    description: 'Device memory limit detector, preset builder, full validation & JVM flag sanitizer, and persistent Android SharedPreferences manager.',
+    kind: 'config',
+  },
+  {
+    file: 'nexora-phase9.patch',
+    title: 'nexora-phase9.patch',
+    description: 'Phase 9 Game Management patch: canonical Minecraft Java directory guard, SAF helpers, ZipSlip protection, and world backup/restore.',
+    kind: 'patch',
+  },
+  {
+    file: 'NEXORA_GAME_MANAGEMENT.md',
+    title: 'NEXORA_GAME_MANAGEMENT.md',
+    description: 'Phase 9 Game Management docs: mods, resource packs, shaders, screenshots, worlds, ZIP import/export, backups, restore & Android SAF.',
+    kind: 'doc',
+  },
+  {
+    file: 'NexoraFileGuard.kt',
+    title: 'game/files/NexoraFileGuard.kt',
+    description: 'Minecraft Java folder layout validator, ZipSlip/zip-bomb safe ZIP inspector & extractor, confirmation-gated deletion, and SAF intents.',
+    kind: 'config',
+  },
+  {
+    file: 'NexoraWorldBackupManager.kt',
+    title: 'game/files/NexoraWorldBackupManager.kt',
+    description: 'Atomic SHA-1 verified world backup (.tmp → .zip) and non-destructive restore with automatic pre-restore safety snapshots & rollback.',
+    kind: 'config',
+  },
+  {
     file: 'nexora-phase8.patch',
     title: 'nexora-phase8.patch',
     description: 'Cumulative Phase 1–8 text git patch across all 58 modified Gradle, Kotlin, XML, markdown, and string files.',
@@ -306,7 +438,7 @@ const DELIVERABLES: DownloadEntry[] = [
 ];
 
 export function DocsDownloadsTab() {
-  const [selected, setSelected] = useState<string>('nexora-phase8.patch');
+  const [selected, setSelected] = useState<string>('nexora-phase14.patch');
   const [content, setContent] = useState<string>('Loading preview...');
   const [error, setError] = useState<string | null>(null);
 

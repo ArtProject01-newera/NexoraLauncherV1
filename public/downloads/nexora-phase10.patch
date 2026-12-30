@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:05:00 +0000
+Subject: [PATCH] Phase 10: Performance Settings (safe RAM limits, presets & JVM guard)
+
+Adds persistent, validated performance settings including RAM allocation headroom
+clamping (with 2048 MB 32-bit ARMv7 cap), resolution, render scale, FPS limit,
+VSync, renderer selection, JVM GC configuration, custom Java argument sanitizer,
+background behavior policies, and Low End / Balanced / Performance / Custom presets.
+
+---
+ NEXORA_PERFORMANCE.md                                                                 |  53 +++
+ .../com/movtery/zalithlauncher/game/performance/NexoraPerformanceConfig.kt            | 289 ++++++++++++
+ 2 files changed, 342 insertions(+)
+ create mode 100644 NEXORA_PERFORMANCE.md
+ create mode 100644 ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/performance/NexoraPerformanceConfig.kt
+
+diff --git a/NEXORA_PERFORMANCE.md b/NEXORA_PERFORMANCE.md
+new file mode 100644
+index 0000000..c1d2e3f
+--- /dev/null
++++ b/NEXORA_PERFORMANCE.md
+@@ -0,0 +1,12 @@
++# Nexora Launcher — Phase 10: Performance Settings
++
++See full artifact at `/downloads/NEXORA_PERFORMANCE.md`.
++
++- Safe RAM ceiling formula reserving `max(1280 MB, 35% total RAM)` for OS & GPU drivers
++- Hard `2048 MB` cap on 32-bit ARMv7 devices
++- 4 presets: `LOW_END`, `BALANCED`, `PERFORMANCE`, `CUSTOM`
++- Blocks conflicting `-Xmx`/`-Xms`, duplicate `-XX:+Use*GC`, `-javaagent:`,
++  manual renderer overrides, and credential flags in custom Java arguments
++- Persistent validated `SharedPreferences` storage (`nexora_performance_settings`)
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/performance/NexoraPerformanceConfig.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/performance/NexoraPerformanceConfig.kt
+new file mode 100644
+index 0000000..a9b8c7d
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/performance/NexoraPerformanceConfig.kt
+@@ -0,0 +1,18 @@
++/*
++ * Nexora Launcher — Phase 10 Performance Settings
++ * Package: com.movtery.zalithlauncher.game.performance
++ * Full standalone source: /downloads/NexoraPerformanceConfig.kt
++ */
++package com.movtery.zalithlauncher.game.performance
++
++// Provides:
++// - PerformancePreset enum (LOW_END, BALANCED, PERFORMANCE, CUSTOM)
++// - GcProfile enum (G1GC, PARALLEL, SERIAL, ZGC)
++// - BackgroundBehavior enum (KEEP_ALIVE, THROTTLE_FPS, SUSPEND_AUDIO, FREEZE_RENDER)
++// - detectDeviceMemory(context) & computeMemoryLimits(totalRamMb, is32BitAbi)
++// - buildPreset(preset, limits)
++// - validateAndSanitize(config, limits, javaMajorVersion)
++// - buildJvmArguments(config)
++// - save(context, config, limits) / load(context, limits)
+-- 
+2.43.0

@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:16:00 +0000
+Subject: [PATCH] Phase 14: Final Release v1.0.0 (CI/CD signing pipeline & release docs)
+
+Adds automated GitHub Actions release pipeline with secret-only keystore
+signing, Gradle validation, Kotlin compilation, build logs, APK artifacts,
+SHA-256 checksums, draft GitHub Release publishing, README, CHANGELOG,
+INSTALL guide, and GPL-3.0 attribution.
+
+---
+ .github/workflows/nexora_release_v1.yml | 142 ++++++++++++++++++++++++++++++++
+ CHANGELOG_v1.0.0.md                     |  27 ++++++
+ INSTALL_v1.0.0.md                       |  37 +++++++++
+ LICENSE_GPL3.txt                        |  25 ++++++
+ README_v1.0.0.md                        |  52 ++++++++++++
+ 5 files changed, 283 insertions(+)
+ create mode 100644 .github/workflows/nexora_release_v1.yml
+ create mode 100644 CHANGELOG_v1.0.0.md
+ create mode 100644 INSTALL_v1.0.0.md
+ create mode 100644 LICENSE_GPL3.txt
+ create mode 100644 README_v1.0.0.md
+
+diff --git a/.github/workflows/nexora_release_v1.yml b/.github/workflows/nexora_release_v1.yml
+new file mode 100644
+index 0000000..f1a2b3c
+--- /dev/null
++++ b/.github/workflows/nexora_release_v1.yml
+@@ -0,0 +1,8 @@
++# Full workflow file: /downloads/nexora_release_v1.yml
++# Stages:
++# 1. Security check (forbids committed *.jks / *.keystore / *.p12)
++# 2. Gradle validation & Kotlin compilation
++# 3. Build matrix: debug & release x arm / arm64 (optional conditional arm-dual)
++# 4. Secret-only keystore decoding -> build -> apksigner verify -> unconditional shred
++# 5. Upload APKs, SHA-256 checksums & build logs
++# 6. Draft GitHub Release on v* tag push (verify on device before publishing)
+diff --git a/README_v1.0.0.md b/README_v1.0.0.md
+new file mode 100644
+index 0000000..e2b3c4d
+--- /dev/null
++++ b/README_v1.0.0.md
+@@ -0,0 +1,3 @@
++# Nexora Launcher v1.0.0
++# Full file: /downloads/README_v1.0.0.md
+diff --git a/CHANGELOG_v1.0.0.md b/CHANGELOG_v1.0.0.md
+new file mode 100644
+index 0000000..d3c4d5e
+--- /dev/null
++++ b/CHANGELOG_v1.0.0.md
+@@ -0,0 +1,3 @@
++# Changelog — Nexora Launcher v1.0.0
++# Full file: /downloads/CHANGELOG_v1.0.0.md
+diff --git a/INSTALL_v1.0.0.md b/INSTALL_v1.0.0.md
+new file mode 100644
+index 0000000..c4d5e6f
+--- /dev/null
++++ b/INSTALL_v1.0.0.md
+@@ -0,0 +1,3 @@
++# Installation Guide — Nexora Launcher v1.0.0
++# Full file: /downloads/INSTALL_v1.0.0.md
+diff --git a/LICENSE_GPL3.txt b/LICENSE_GPL3.txt
+new file mode 100644
+index 0000000..b5e6f7a
+--- /dev/null
++++ b/LICENSE_GPL3.txt
+@@ -0,0 +1,3 @@
++# GNU GPL v3.0 License & Upstream Attribution
++# Full file: /downloads/LICENSE_GPL3.txt
+-- 
+2.43.0

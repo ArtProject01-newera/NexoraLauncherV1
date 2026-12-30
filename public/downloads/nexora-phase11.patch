@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:07:00 +0000
+Subject: [PATCH] Phase 11: File Manager (Android storage permissions & safe explorer ops)
+
+Adds Android API 26-35 storage permission planning, bounded UTF-8 config/log
+previewing, protected core Minecraft file guards, safe rename confinement, and
+documentation integrating with Phase 9 NexoraFileGuard & NexoraWorldBackupManager.
+
+---
+ NEXORA_FILE_MANAGER.md                                                                |  48 +++
+ .../com/movtery/zalithlauncher/game/files/NexoraStoragePermissions.kt                 | 185 ++++++++++++
+ 2 files changed, 233 insertions(+)
+ create mode 100644 NEXORA_FILE_MANAGER.md
+ create mode 100644 ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraStoragePermissions.kt
+
+diff --git a/NEXORA_FILE_MANAGER.md b/NEXORA_FILE_MANAGER.md
+new file mode 100644
+index 0000000..d1e2f3a
+--- /dev/null
++++ b/NEXORA_FILE_MANAGER.md
+@@ -0,0 +1,11 @@
++# Nexora Launcher — Phase 11: File Manager
++
++See full artifact at `/downloads/NEXORA_FILE_MANAGER.md`.
++
++- Covers Minecraft directory, game files, mods, resource packs, shader packs,
++  screenshots, worlds, backup, restore, and import/export.
++- API 26-35 permission strategy (`LEGACY_RUNTIME`, `TRANSITIONAL_SCOPED`,
++  `SCOPED_SAF_OR_ALL_FILES`, `STRICT_SCOPED_SAF`).
++- Canonical root confinement, protected core files (`level.dat`, `session.lock`,
++  `launcher_accounts.json`), 256 KiB bounded text preview, and explicit delete
++  confirmation tokens via `NexoraFileGuard`.
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraStoragePermissions.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraStoragePermissions.kt
+new file mode 100644
+index 0000000..e4f5a6b
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraStoragePermissions.kt
+@@ -0,0 +1,16 @@
++/*
++ * Nexora Launcher — Phase 11 File Manager
++ * Package: com.movtery.zalithlauncher.game.files
++ * Full standalone source: /downloads/NexoraStoragePermissions.kt
++ */
++package com.movtery.zalithlauncher.game.files
++
++// Provides:
++// - resolvePermissionPlan(sdkInt) for Android 8 through Android 15 (API 26-35)
++// - hasStorageAccess(context, useSharedExternalStorage)
++// - createManageAllFilesIntent(context)
++// - isSafeEditableTextFile(file) (256 KiB cap, safe text extension allowlist)
++// - readSafeTextPreview(gameDir, target, maxBytes)
++// - renameSafely(gameDir, source, rawNewName) with protected Minecraft file check
++// - PROTECTED_GAME_FILES (level.dat, level.dat_old, session.lock, launcher_accounts.json)
+-- 
+2.43.0

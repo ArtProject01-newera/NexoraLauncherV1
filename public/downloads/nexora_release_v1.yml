@@ -1,0 +1,194 @@
+name: Nexora Launcher v1.0.0 Release Pipeline
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build_universal:
+        description: "Include conditional arm-dual universal APK (verify ABI parity first)"
+        type: boolean
+        default: false
+      build_type:
+        description: "Build variant to assemble"
+        type: choice
+        options: ["both", "debug", "release"]
+        default: "both"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate Repo, Gradle & Kotlin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Security check — forbid committed keystores
+        run: |
+          FOUND=$(find . -not -path './.git/*' \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' \) | grep -v 'zalith_launcher_debug.jks' || true)
+          if [[ -n "$FOUND" ]]; then
+            echo "ERROR: Release keystore/certificate files must NOT be committed:"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "OK: No release keystores detected in repository."
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK 25.2.9519653
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;25.2.9519653"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          add-job-summary: "on-failure"
+
+      - name: Gradle validation & Kotlin compilation
+        run: |
+          chmod +x gradlew
+          mkdir -p build-logs
+          ./gradlew :ZalithLauncher:tasks --all 2>&1 | tee build-logs/gradle-tasks.log
+          ./gradlew :ZalithLauncher:compileDebugKotlin -Darch=arm64 --stacktrace 2>&1 | tee build-logs/kotlin-compile.log
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-validation-logs
+          path: build-logs/*.log
+
+  build-apks:
+    name: Build APKs (${{ matrix.arch }} / ${{ matrix.variant }})
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ (github.event.inputs.build_universal == 'true') && fromJSON('["arm", "arm64", "arm-dual"]') || fromJSON('["arm", "arm64"]') }}
+        variant: ${{ (github.event.inputs.build_type == 'debug') && fromJSON('["debug"]') || (github.event.inputs.build_type == 'release') && fromJSON('["release"]') || fromJSON('["debug", "release"]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK 25.2.9519653
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;25.2.9519653"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          add-job-summary: "on-failure"
+
+      - name: Decode release keystore from GitHub Secrets
+        if: matrix.variant == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXORA_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            echo "ERROR: Missing NEXORA_KEYSTORE_BASE64 secret. Never commit keystores to the repo."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nexora-release.jks"
+          chmod 600 "$RUNNER_TEMP/nexora-release.jks"
+
+      - name: Assemble ${{ matrix.variant }} APK (${{ matrix.arch }})
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/nexora-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.NEXORA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NEXORA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NEXORA_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          mkdir -p build-logs out-apks
+          if [[ "${{ matrix.variant }}" == "debug" ]]; then
+            ./gradlew :ZalithLauncher:assembleDebug -Darch=${{ matrix.arch }} --stacktrace \
+              2>&1 | tee "build-logs/build-debug-${{ matrix.arch }}.log"
+            cp ZalithLauncher/build/outputs/apk/debug/*.apk out-apks/
+          else
+            ./gradlew :ZalithLauncher:assembleRelease -Darch=${{ matrix.arch }} \
+              -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
+              --stacktrace 2>&1 | tee "build-logs/build-release-${{ matrix.arch }}.log"
+            cp ZalithLauncher/build/outputs/apk/release/*.apk out-apks/
+          fi
+
+      - name: Generate SHA-256 checksums & verify signature
+        run: |
+          cd out-apks
+          sha256sum *.apk > "checksums-${{ matrix.variant }}-${{ matrix.arch }}.sha256"
+          if command -v apksigner >/dev/null 2>&1; then
+            for f in *.apk; do
+              apksigner verify --print-certs "$f" || exit 1
+            done
+          fi
+
+      - name: Shred temporary release keystore
+        if: always() && matrix.variant == 'release'
+        run: |
+          if [[ -f "$RUNNER_TEMP/nexora-release.jks" ]]; then
+            rm -f "$RUNNER_TEMP/nexora-release.jks"
+          fi
+
+      - name: Upload APK artifact (${{ matrix.variant }}-${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-${{ matrix.variant }}-${{ matrix.arch }}
+          path: out-apks/*
+
+      - name: Upload build log (${{ matrix.variant }}-${{ matrix.arch }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-log-${{ matrix.variant }}-${{ matrix.arch }}
+          path: build-logs/*.log
+
+  publish-release:
+    name: Create GitHub Release (Tags Only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-apks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nexora-release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: "Nexora Launcher ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            release-assets/*
+            CHANGELOG_v1.0.0.md
+            INSTALL_v1.0.0.md
+            LICENSE_GPL3.txt

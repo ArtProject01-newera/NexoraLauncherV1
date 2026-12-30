@@ -3,42 +3,68 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ClipboardCheck,
   Cpu,
   Download,
   FileDiff,
   FileText,
+  FolderOpen,
   Gamepad2,
+  Gauge,
+  HardDrive,
   Layers,
   LayoutDashboard,
   Menu,
+  Moon,
   Package,
   Palette,
+  Rocket,
+  Settings,
   ShieldCheck,
   Smartphone,
+  Sun,
   Terminal,
   X,
 } from 'lucide-react';
 import rawAudit from './data/nexoraAudit.json';
 import { AccountSystemTab } from './components/AccountSystemTab';
 import { BrandingTab } from './components/BrandingTab';
+import { CompatibilityTestingTab } from './components/CompatibilityTestingTab';
 import { ControlSystemTab } from './components/ControlSystemTab';
 import { DependenciesTab } from './components/DependenciesTab';
 import { DiffManifestTab } from './components/DiffManifestTab';
 import { DocsDownloadsTab } from './components/DocsDownloadsTab';
+import { FileManagerTab } from './components/FileManagerTab';
+import { FinalReleaseTab } from './components/FinalReleaseTab';
 import { GameEngineTab } from './components/GameEngineTab';
+import { GameManagementTab } from './components/GameManagementTab';
 import { JavaRuntimeTab } from './components/JavaRuntimeTab';
 import { MainUiTab } from './components/MainUiTab';
 import { NativeAbiTab } from './components/NativeAbiTab';
 import { OverviewTab } from './components/OverviewTab';
+import { PerformanceTab } from './components/PerformanceTab';
 import { RuntimeLwjglTab } from './components/RuntimeLwjglTab';
+import {
+  SETTINGS_STORAGE_KEY,
+  SettingsTab,
+  applyThemeAndPrefs,
+  loadNexoraSettings,
+  type NexoraSettingsState,
+} from './components/SettingsTab';
 import { VersionManagerTab } from './components/VersionManagerTab';
 import type { AuditData } from './types/audit';
 
 const auditData = rawAudit as unknown as AuditData;
 
 const NAV_ITEMS = [
+  { id: 'release', label: 'Release v1.0.0', Icon: Rocket },
+  { id: 'compat', label: 'Compatibility Testing', Icon: ClipboardCheck },
+  { id: 'settings', label: 'Settings', Icon: Settings },
+  { id: 'filemanager', label: 'File Manager', Icon: HardDrive },
+  { id: 'performance', label: 'Performance', Icon: Gauge },
+  { id: 'gamemgmt', label: 'Game Management', Icon: FolderOpen },
   { id: 'controls', label: 'Control System', Icon: Gamepad2 },
   { id: 'engine', label: 'Game Engine', Icon: Layers },
   { id: 'javaruntime', label: 'Java Runtime', Icon: Terminal },
@@ -57,8 +83,32 @@ const NAV_ITEMS = [
 type TabId = (typeof NAV_ITEMS)[number]['id'];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('controls');
+  const [activeTab, setActiveTab] = useState<TabId>('release');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [nexoraSettings, setNexoraSettings] = useState<NexoraSettingsState>(loadNexoraSettings);
+
+  useEffect(() => {
+    applyThemeAndPrefs(nexoraSettings);
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq || nexoraSettings.themeMode !== 'SYSTEM') return;
+    const listener = () => applyThemeAndPrefs(nexoraSettings);
+    mq.addEventListener?.('change', listener);
+    return () => mq.removeEventListener?.('change', listener);
+  }, [nexoraSettings]);
+
+  const handleChangeSettings = (next: NexoraSettingsState) => {
+    setNexoraSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  const handleQuickToggleTheme = () => {
+    const isLightNow = document.documentElement.classList.contains('light');
+    handleChangeSettings({ ...nexoraSettings, themeMode: isLightNow ? 'DARK' : 'LIGHT' });
+  };
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
 
@@ -76,7 +126,7 @@ export default function App() {
           <div className="text-base font-semibold tracking-tight text-[#F8FAFC] whitespace-nowrap">
             Nexora Launcher
           </div>
-          <div className="mt-1 text-xs text-[#64748B]">Phase 8 Controls · GPL-3.0</div>
+          <div className="mt-1 text-xs text-[#64748B]">v1.0.0 Release · GPL-3.0</div>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Workspace sections">
@@ -173,17 +223,45 @@ export default function App() {
             </div>
           </div>
 
-          <a
-            href="/downloads/nexora-phase8.patch"
-            download
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#002029] bg-[#00E5FF] rounded-lg hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Download Phase 8 Patch
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleQuickToggleTheme}
+              aria-label="Toggle dark or light mode"
+              title="Toggle Dark / Light Mode"
+              className="p-2 rounded-lg border border-[#1F2937] bg-[#111827] text-[#94A3B8] hover:text-[#00E5FF] transition-colors cursor-pointer"
+            >
+              {nexoraSettings.themeMode === 'LIGHT' ? (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+            <a
+              href="/downloads/nexora-phase14.patch"
+              download
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#002029] bg-[#00E5FF] rounded-lg hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              Download Phase 14 Patch
+            </a>
+          </div>
         </header>
 
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 py-8">
+          {activeTab === 'release' && <FinalReleaseTab />}
+          {activeTab === 'compat' && <CompatibilityTestingTab />}
+          {activeTab === 'settings' && (
+            <SettingsTab
+              auditData={auditData}
+              onNavigate={handleNavigate}
+              settings={nexoraSettings}
+              onChangeSettings={handleChangeSettings}
+            />
+          )}
+          {activeTab === 'filemanager' && <FileManagerTab />}
+          {activeTab === 'performance' && <PerformanceTab />}
+          {activeTab === 'gamemgmt' && <GameManagementTab />}
           {activeTab === 'controls' && <ControlSystemTab />}
           {activeTab === 'engine' && <GameEngineTab />}
           {activeTab === 'javaruntime' && <JavaRuntimeTab />}
@@ -203,7 +281,7 @@ export default function App() {
           <span>
             Fork of Star1xr/ZalithLauncher2Plus ({auditData.upstream.commitSha.slice(0, 12)}) · Licensed under GPL-3.0
           </span>
-          <span>Nexora Team · Phase 1–8 Workbench</span>
+          <span>Nexora Team · v1.0.0 (Phase 1–14 Workbench)</span>
         </footer>
       </div>
     </div>

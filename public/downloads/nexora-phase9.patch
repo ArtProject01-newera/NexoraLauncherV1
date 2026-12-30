@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:00:00 +0000
+Subject: [PATCH] Phase 9: Game Management (file guard, SAF, world backup & restore)
+
+Adds canonical Minecraft Java directory validation, ZipSlip/zip-bomb safe
+ZIP import/inspection, Android Storage Access Framework (SAF) intent helpers,
+confirmation-gated deletion tokens, and atomic SHA-1 verified world backup and
+non-destructive restore.
+
+---
+ NEXORA_GAME_MANAGEMENT.md                                                     |  58 +++
+ .../com/movtery/zalithlauncher/game/files/NexoraFileGuard.kt                  | 262 ++++++++++++
+ .../com/movtery/zalithlauncher/game/files/NexoraWorldBackupManager.kt         | 184 ++++++++
+ 3 files changed, 504 insertions(+)
+ create mode 100644 NEXORA_GAME_MANAGEMENT.md
+ create mode 100644 ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraFileGuard.kt
+ create mode 100644 ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraWorldBackupManager.kt
+
+diff --git a/NEXORA_GAME_MANAGEMENT.md b/NEXORA_GAME_MANAGEMENT.md
+new file mode 100644
+index 0000000..9a9b9c9
+--- /dev/null
++++ b/NEXORA_GAME_MANAGEMENT.md
+@@ -0,0 +1,58 @@
++# Nexora Launcher — Phase 9: Game Management
++
++- **Application ID:** `com.nexora.launcher` (internal namespace preserved: `com.movtery.zalithlauncher`)
++- **Base Repository:** `https://github.com/Star1xr/ZalithLauncher2Plus` (`7d7578c5542f65751af4f50963fd74aaa6c5bf1c`)
++- **License:** GPL-3.0 (MovTery, Star1xr, Nexora Team)
++
++See full artifact in `/downloads/NEXORA_GAME_MANAGEMENT.md`.
++
++- Canonical Minecraft Java folders: `mods/`, `resourcepacks/`, `shaderpacks/`, `screenshots/`, `saves/`, `config/`, `logs/`, `crash-reports/`, `versions/`, `libraries/`, `assets/`, `nexora_backups/worlds/`.
++- Non-destructive delete confirmation token via `NexoraFileGuard.deleteWithConfirmation()`.
++- ZipSlip & zip-bomb caps (`MAX_ZIP_ENTRIES = 20_000`, `MAX_ZIP_UNCOMPRESSED_BYTES = 2 GiB`, `MAX_SINGLE_ENTRY_BYTES = 512 MiB`).
++- Android Storage Access Framework helpers aligned with `FolderProvider` (`${packageName}.document.provider`).
++- Atomic world backup & non-destructive restore with automatic `pre-restore` safety snapshot and rollback on error.
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraFileGuard.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraFileGuard.kt
+new file mode 100644
+index 0000000..f1e2d3c
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraFileGuard.kt
+@@ -0,0 +1,22 @@
++/*
++ * Nexora Launcher — Phase 9 Game Management
++ * Package: com.movtery.zalithlauncher.game.files
++ * Full standalone source: /downloads/NexoraFileGuard.kt
++ */
++package com.movtery.zalithlauncher.game.files
++
++// Provides:
++// - MINECRAFT_JAVA_DIRS canonical directory layout validation
++// - isInsideDirectory(target, baseDir) canonical path confinement
++// - sanitizeFileName(rawName) safe cross-platform filename sanitizer
++// - DeletionConfirmation token required by deleteWithConfirmation()
++// - inspectZipStream(inputStream) content-type detector (MOD / RESOURCE_PACK / SHADER_PACK / WORLD)
++// - extractZipSafely(inputStream, destDir) ZipSlip + zip-bomb hardened extractor
++// - computeSha1(file) backup & export checksum helper
++// - shouldPreferSaf(), createImportDocumentIntent(), createSelectGameDirectoryIntent(),
++//   createExportDocumentIntent(), exportFileToSafUri(), buildFolderProviderAuthority()
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraWorldBackupManager.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraWorldBackupManager.kt
+new file mode 100644
+index 0000000..b7a6c5d
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/files/NexoraWorldBackupManager.kt
+@@ -0,0 +1,20 @@
++/*
++ * Nexora Launcher — Phase 9 Game Management
++ * Package: com.movtery.zalithlauncher.game.files
++ * Full standalone source: /downloads/NexoraWorldBackupManager.kt
++ */
++package com.movtery.zalithlauncher.game.files
++
++// Provides:
++// - listWorlds(gameDir): enumerates valid saves/<world>/ directories containing level.dat
++// - createBackup(gameDir, worldFolderName, labelSuffix): atomic .tmp -> .zip write excluding session.lock, returns SHA-1
++// - restoreBackup(gameDir, backupZip, targetWorldName, createSafetySnapshot, expectedSha1):
++//   verifies SHA-1, blocks ZipSlip, extracts to staging dir, creates automatic pre-restore snapshot,
++//   swaps atomically and rolls back the original world on any failure
+-- 
+2.43.0

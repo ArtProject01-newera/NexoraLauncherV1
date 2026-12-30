@@ -6,11 +6,16 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+:root {
+  --nexora-accent: #00e5ff;
+}
+
 @layer base {
   body {
     font-family: var(--font-sans);
     background-color: #0b0f17;
     color: #f1f5f9;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
@@ -20,6 +25,109 @@
   code, pre {
     font-family: var(--font-mono);
   }
+}
+
+/* Light Mode surface/border/text theme overrides for Nexora Launcher workbench */
+html.light body {
+  background-color: #f4f6fa;
+  color: #0f172a;
+}
+
+html.light .bg-\[\#0B0F17\],
+html.light .bg-\[\#0B0F17\]\/95 {
+  background-color: #f4f6fa !important;
+}
+
+html.light .bg-\[\#0D131F\] {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#111827\],
+html.light .bg-\[\#111827\]\/60,
+html.light .bg-\[\#111827\]\/70 {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-\[\#07090F\] {
+  background-color: #eef2f7 !important;
+}
+
+html.light .bg-\[\#1E293B\] {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-\[\#141D2E\]:hover,
+html.light .hover\:bg-\[\#172033\]:hover,
+html.light .hover\:bg-\[\#111827\]:hover,
+html.light .hover\:bg-\[\#111827\]\/60:hover,
+html.light .hover\:bg-\[\#111827\]\/70:hover,
+html.light .hover\:bg-\[\#1E293B\]:hover {
+  background-color: #e8eef5 !important;
+}
+
+html.light .border-\[\#1F2937\],
+html.light .border-\[\#1F2937\]\/70,
+html.light .divide-\[\#1F2937\] > :not(:first-child),
+html.light .divide-\[\#1F2937\]\/70 > :not(:first-child) {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .text-\[\#F8FAFC\],
+html.light .text-\[\#F1F5F9\] {
+  color: #0f172a !important;
+}
+
+html.light .text-\[\#E2E8F0\],
+html.light .text-\[\#CBD5E1\] {
+  color: #1e293b !important;
+}
+
+html.light .text-\[\#94A3B8\] {
+  color: #475569 !important;
+}
+
+html.light .text-\[\#64748B\] {
+  color: #64748b !important;
+}
+
+html.light .text-\[\#00E5FF\] {
+  color: #0284c7 !important;
+}
+
+html.light .text-\[\#38BDF8\] {
+  color: #0369a1 !important;
+}
+
+html.light .text-emerald-200,
+html.light .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.light .text-amber-100\/90,
+html.light .text-amber-200,
+html.light .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.light .text-red-200,
+html.light .text-red-300 {
+  color: #b91c1c !important;
+}
+
+html.light .text-\[\#E9D5FF\],
+html.light .text-\[\#A855F7\] {
+  color: #7e22ce !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+html.light.reduce-motion *,
+html.dark.reduce-motion * {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
 }
 
 .tabular-nums {

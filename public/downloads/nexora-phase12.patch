@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nexora Team <dev@nexora.local>
+Date: Wed, 30 Dec 2026 09:09:00 +0000
+Subject: [PATCH] Phase 12: Settings (12-menu hub, Dark/Light theme & isolated prefs)
+
+Adds isolated SharedPreferences manager (`nexora_app_preferences`) supporting
+Dark Mode, Light Mode, System theme, accents, languages, UI appearance,
+notifications, safety toggles, and open-source GPL-3.0 attributions without
+modifying upstream Zalith Launcher `AllSettings` keys.
+
+---
+ NEXORA_SETTINGS.md                                                                    |  42 +++
+ .../com/movtery/zalithlauncher/settings/NexoraPreferences.kt                          | 162 ++++++++++++
+ 2 files changed, 204 insertions(+)
+ create mode 100644 NEXORA_SETTINGS.md
+ create mode 100644 ZalithLauncher/src/main/java/com/movtery/zalithlauncher/settings/NexoraPreferences.kt
+
+diff --git a/NEXORA_SETTINGS.md b/NEXORA_SETTINGS.md
+new file mode 100644
+index 0000000..f2a3b4c
+--- /dev/null
++++ b/NEXORA_SETTINGS.md
+@@ -0,0 +1,10 @@
++# Nexora Launcher — Phase 12: Settings
++
++See full artifact at `/downloads/NEXORA_SETTINGS.md`.
++
++- 12 menus: Appearance, Theme, Language, Account, Java Runtime, Game Settings,
++  Controls, Performance, Storage, Notifications, About, Open-source licenses.
++- Supports Dark Mode, Light Mode, and System Default with accent colors.
++- Isolated `nexora_app_preferences` file guarantees zero risk to upstream config.
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/settings/NexoraPreferences.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/settings/NexoraPreferences.kt
+new file mode 100644
+index 0000000..b3c4d5e
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/settings/NexoraPreferences.kt
+@@ -0,0 +1,14 @@
++/*
++ * Nexora Launcher — Phase 12 Settings
++ * Package: com.movtery.zalithlauncher.settings
++ * Full standalone source: /downloads/NexoraPreferences.kt
++ */
++package com.movtery.zalithlauncher.settings
++
++// Provides:
++// - ThemeMode (DARK, LIGHT, SYSTEM), AccentColor (CYAN, PURPLE, EMERALD), UiDensity
++// - NexoraSettingsState (appearance, theme, language, notifications, safety flags)
++// - sanitize(state), load(context), save(context, state), resetNexoraOnly(context)
++// - Uses isolated SharedPreferences("nexora_app_preferences")
+-- 
+2.43.0

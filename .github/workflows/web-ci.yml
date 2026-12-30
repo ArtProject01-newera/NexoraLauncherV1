@@ -1,0 +1,68 @@
+name: Nexora Launcher - Web CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexora-web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-lint:
+    name: Typecheck & Build Web Workbench
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check No Release Keystores Committed
+        run: |
+          FOUND=$(find . -not -path './.git/*' -not -path './node_modules/*' \
+            \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' \) \
+            | grep -v 'zalith_launcher_debug.jks' || true)
+          if [ -n "$FOUND" ]; then
+            echo "::error::Release keystore tidak boleh di-commit:"
+            echo "$FOUND"
+            exit 1
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript Check
+        run: npm run lint
+
+      - name: Build Production Bundle
+        run: npm run build
+
+      - name: Upload Dist Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-workbench-dist
+          path: dist/
+          retention-days: 14
+
+      - name: Build Summary
+        if: success()
+        run: |
+          {
+            echo "## Nexora Launcher Web CI — Passed"
+            echo "- TypeScript check (\`npm run lint\`): OK"
+            echo "- Vite build (\`npm run build\`): OK"
+            echo "- Artifact: \`nexora-workbench-dist\`"
+          } >> "$GITHUB_STEP_SUMMARY"
